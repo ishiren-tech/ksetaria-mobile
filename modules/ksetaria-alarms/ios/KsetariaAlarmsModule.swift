@@ -1,0 +1,225 @@
+import ExpoModulesCore
+import Foundation
+import SwiftUI
+
+#if canImport(AlarmKit)
+import AlarmKit
+#endif
+
+/*
+ * Reminders as system alarms (AlarmKit, iOS 26+): each one rings at its time
+ * on the lock screen, full screen, through silent mode, whether or not the app
+ * is running, with Close (stop) and Snooze (rings again after a few minutes,
+ * handled by the system).
+ *
+ * The system keeps only the alarm, so the module keeps a small record of which
+ * reminder each alarm belongs to. `list` returns those records with the
+ * alarm's current state; one whose alarm is gone after its time was closed.
+ */
+
+struct ScheduleOptions: Record {
+  @Field var reminderId: String = ""
+  @Field var remindAt: String = ""
+  @Field var title: String = ""
+  /** When it rings, in milliseconds since 1970. */
+  @Field var fireDate: Double = 0
+  @Field var snoozeMinutes: Double = 10
+  @Field var closeLabel: String = "Close"
+  @Field var snoozeLabel: String = "Snooze"
+}
+
+#if canImport(AlarmKit)
+@available(iOS 26.0, *)
+struct ReminderAlarmMetadata: AlarmMetadata {}
+#endif
+
+public class KsetariaAlarmsModule: Module {
+  private static let storeKey = "ksetaria.reminderAlarms"
+  private var updatesTask: Task<Void, Never>?
+
+  public func definition() -> ModuleDefinition {
+    Name("KsetariaAlarms")
+
+    Events("onAlarmsChange")
+
+    Function("isSupported") { () -> Bool in
+      #if canImport(AlarmKit)
+      if #available(iOS 26.0, *) { return true }
+      #endif
+      return false
+    }
+
+    Function("authorizationState") { () -> String in
+      #if canImport(AlarmKit)
+      if #available(iOS 26.0, *) { return Self.describe(AlarmManager.shared.authorizationState) }
+      #endif
+      return "unsupported"
+    }
+
+    AsyncFunction("requestAuthorization") { () async throws -> String in
+      #if canImport(AlarmKit)
+      if #available(iOS 26.0, *) {
+        return Self.describe(try await AlarmManager.shared.requestAuthorization())
+      }
+      #endif
+      return "unsupported"
+    }
+
+    /** Schedules one alarm and returns its id. */
+    AsyncFunction("schedule") { (options: ScheduleOptions) async throws -> String in
+      #if canImport(AlarmKit)
+      if #available(iOS 26.0, *) {
+        let manager = AlarmManager.shared
+        if manager.authorizationState == .notDetermined {
+          _ = try await manager.requestAuthorization()
+        }
+        guard manager.authorizationState == .authorized else {
+          throw Exception(name: "AlarmsNotAuthorized", description: "Alarms are not allowed for Ksetaria")
+        }
+        let id = UUID()
+        let grey = Color(red: 0.392, green: 0.455, blue: 0.545)
+        let alert = AlarmPresentation.Alert(
+          title: LocalizedStringResource(String.LocalizationValue(options.title)),
+          stopButton: AlarmButton(
+            text: LocalizedStringResource(String.LocalizationValue(options.closeLabel)),
+            textColor: .white,
+            systemImageName: "xmark"
+          ),
+          secondaryButton: AlarmButton(
+            text: LocalizedStringResource(String.LocalizationValue(options.snoozeLabel)),
+            textColor: .white,
+            systemImageName: "zzz"
+          ),
+          secondaryButtonBehavior: .countdown
+        )
+        let attributes = AlarmAttributes<ReminderAlarmMetadata>(
+          presentation: AlarmPresentation(alert: alert),
+          metadata: ReminderAlarmMetadata(),
+          tintColor: grey
+        )
+        let configuration = AlarmManager.AlarmConfiguration<ReminderAlarmMetadata>(
+          countdownDuration: Alarm.CountdownDuration(preAlert: nil, postAlert: options.snoozeMinutes * 60),
+          schedule: .fixed(Date(timeIntervalSince1970: options.fireDate / 1000)),
+          attributes: attributes
+        )
+        _ = try await manager.schedule(id: id, configuration: configuration)
+        var records = Self.readRecords()
+        records[id.uuidString] = [
+          "reminderId": options.reminderId,
+          "remindAt": options.remindAt,
+          "title": options.title,
+          "fireDate": options.fireDate,
+        ]
+        Self.writeRecords(records)
+        return id.uuidString
+      }
+      #endif
+      throw Exception(name: "AlarmsUnsupported", description: "Alarms need iOS 26 or later")
+    }
+
+    /** Takes an alarm away (not ringing yet) and forgets it. */
+    Function("cancel") { (id: String) in
+      #if canImport(AlarmKit)
+      if #available(iOS 26.0, *), let uuid = UUID(uuidString: id) {
+        try? AlarmManager.shared.cancel(id: uuid)
+      }
+      #endif
+      Self.forget(id)
+    }
+
+    /** Stops a ringing alarm (Close) and forgets it. */
+    Function("stop") { (id: String) in
+      #if canImport(AlarmKit)
+      if #available(iOS 26.0, *), let uuid = UUID(uuidString: id) {
+        try? AlarmManager.shared.stop(id: uuid)
+        try? AlarmManager.shared.cancel(id: uuid)
+      }
+      #endif
+      Self.forget(id)
+    }
+
+    Function("forget") { (id: String) in
+      Self.forget(id)
+    }
+
+    /** The reminders' alarms: their records with the alarm's state, or "gone". */
+    Function("list") { () -> [[String: Any]] in
+      return Self.list()
+    }
+
+    OnStartObserving {
+      #if canImport(AlarmKit)
+      if #available(iOS 26.0, *) {
+        self.updatesTask?.cancel()
+        self.updatesTask = Task { [weak self] in
+          for await _ in AlarmManager.shared.alarmUpdates {
+            if Task.isCancelled { return }
+            self?.sendEvent("onAlarmsChange", ["alarms": Self.list()])
+          }
+        }
+      }
+      #endif
+    }
+
+    OnStopObserving {
+      self.updatesTask?.cancel()
+      self.updatesTask = nil
+    }
+  }
+
+  // --- Records ---------------------------------------------------------------
+
+  private static func readRecords() -> [String: [String: Any]] {
+    (UserDefaults.standard.dictionary(forKey: storeKey) as? [String: [String: Any]]) ?? [:]
+  }
+
+  private static func writeRecords(_ records: [String: [String: Any]]) {
+    UserDefaults.standard.set(records, forKey: storeKey)
+  }
+
+  private static func forget(_ id: String) {
+    var records = readRecords()
+    records.removeValue(forKey: id)
+    writeRecords(records)
+  }
+
+  private static func list() -> [[String: Any]] {
+    var states: [String: String] = [:]
+    #if canImport(AlarmKit)
+    if #available(iOS 26.0, *), let alarms = try? AlarmManager.shared.alarms {
+      for alarm in alarms {
+        states[alarm.id.uuidString] = describe(alarm.state)
+      }
+    }
+    #endif
+    return readRecords().map { id, record in
+      var entry = record
+      entry["id"] = id
+      entry["state"] = states[id] ?? "gone"
+      return entry
+    }
+  }
+
+  #if canImport(AlarmKit)
+  @available(iOS 26.0, *)
+  private static func describe(_ state: AlarmManager.AuthorizationState) -> String {
+    switch state {
+    case .authorized: return "authorized"
+    case .denied: return "denied"
+    case .notDetermined: return "notDetermined"
+    @unknown default: return "notDetermined"
+    }
+  }
+
+  @available(iOS 26.0, *)
+  private static func describe(_ state: Alarm.State) -> String {
+    switch state {
+    case .scheduled: return "scheduled"
+    case .countdown: return "countdown"
+    case .paused: return "paused"
+    case .alerting: return "alerting"
+    @unknown default: return "scheduled"
+    }
+  }
+  #endif
+}

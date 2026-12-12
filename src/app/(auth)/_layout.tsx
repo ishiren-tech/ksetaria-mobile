@@ -1,0 +1,54 @@
+import { Stack, ThemeProvider, usePathname, useTheme } from 'expo-router';
+import { StyleSheet, View } from 'react-native';
+
+import { useAuth } from '@/auth/AuthProvider';
+import { AUTH_FADE_MS, AuthBackdrop, PortalFlash } from '@/components/auth/AuthBackdrop';
+import { useJourney } from '@/lib/journey';
+
+/**
+ * Start, sign-in and sign-up share one sky, drawn here behind their stack.
+ * The screens are see-through and fade only their own content; the sky stays
+ * put and frosts over once the person leaves Start.
+ */
+export default function AuthLayout() {
+  const { state } = useAuth();
+  const { started, portal } = useJourney();
+  const isSignedIn = state.status === 'signed-in';
+  // Sign-in stays up through the portal's dive, signed in or not.
+  const entering = portal !== 'idle';
+  const frosted = usePathname() !== '/start';
+  // The app's theme paints screens dark; here they must let the sky through.
+  const theme = useTheme();
+  const clearTheme = { ...theme, colors: { ...theme.colors, background: 'transparent' } };
+
+  return (
+    <View style={styles.screen}>
+      <AuthBackdrop frosted={frosted} />
+      <ThemeProvider value={clearTheme}>
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            // The sky gate is at night, so the status bar takes light text.
+            statusBarStyle: 'light',
+            contentStyle: styles.transparent,
+            animation: 'fade',
+            animationDuration: AUTH_FADE_MS,
+          }}>
+          <Stack.Protected guard={!started}>
+            <Stack.Screen name="start" />
+          </Stack.Protected>
+          <Stack.Protected guard={started && (!isSignedIn || entering)}>
+            <Stack.Screen name="sign-in" />
+            <Stack.Screen name="sign-up" />
+          </Stack.Protected>
+        </Stack>
+      </ThemeProvider>
+      <PortalFlash />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: '#000000' },
+  transparent: { backgroundColor: 'transparent' },
+});

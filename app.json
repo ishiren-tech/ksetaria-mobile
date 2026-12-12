@@ -1,26 +1,32 @@
 {
   "expo": {
-    "name": "ksetaria-mobile",
-    "slug": "ksetaria-mobile",
+    "name": "Ksetaria",
+    "slug": "ksetaria",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
-    "scheme": "ksetariamobile",
-    "userInterfaceStyle": "automatic",
+    "icon": "./assets/images/app-icon.png",
+    "scheme": "ksetaria",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#07080f",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "bundleIdentifier": "com.ksetaria.app",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSAlarmKitUsageDescription": "Ksetaria rings your reminders as alarms, even when the app is closed."
+      },
+      "appleTeamId": "699T6D678H"
     },
     "android": {
+      "package": "com.ksetaria.app",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+        "backgroundColor": "#07080f",
+        "foregroundImage": "./assets/images/app-icon-android.png"
       },
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "output": "server",
+      "output": "single",
+      "bundler": "metro",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
@@ -28,9 +34,20 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "backgroundColor": "#000000",
+          "image": "./assets/images/splash-blank.png",
+          "imageWidth": 1
+        }
+      ],
+      "@react-native-community/datetimepicker",
+      "expo-font",
+      "expo-asset",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
         }
       ]
     ],

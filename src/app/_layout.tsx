@@ -1,18 +1,118 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
+import {
+  Outfit_300Light,
+  Outfit_400Regular,
+  Outfit_500Medium,
+  Outfit_600SemiBold,
+  Outfit_700Bold,
+  Outfit_800ExtraBold,
+  useFonts,
+} from '@expo-google-fonts/outfit';
+import { ComicNeue_700Bold } from '@expo-google-fonts/comic-neue';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useState } from 'react';
+import { StyleSheet } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+import { AuthProvider, useAuth } from '@/auth/AuthProvider';
+import { JourneyProvider, useJourney } from '@/lib/journey';
+import { colors, fonts } from '@/theme';
 
+// The launch screen is plain black (app.json), as the Start screen's opening is. The
+// Start screen lifts it once its logo is ready to light up, so nothing dark shows
+// between the two; this layout only lifts it itself if that never comes.
 SplashScreen.preventAutoHideAsync();
+SplashScreen.setOptions({ fade: true, duration: 600 });
 
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
+/** Between the auth screens and the app: a fade, not a slide. */
+const FADE = { animation: 'fade', animationDuration: 450 } as const;
+
+const navigationTheme = {
+  ...DarkTheme,
+  colors: {
+    ...DarkTheme.colors,
+    primary: colors.accent,
+    background: colors.background,
+    card: colors.backgroundRaised,
+    text: colors.text,
+    border: colors.border,
+  },
+};
+
+function RootNavigator() {
+  const { state } = useAuth();
+  const { started, portal } = useJourney();
+
+  useEffect(() => {
+    if (state.status === 'loading') return;
+    const timer = setTimeout(() => SplashScreen.hideAsync(), 3000);
+    return () => clearTimeout(timer);
+  }, [state.status]);
+
+  if (state.status === 'loading') return null;
+  // Not "in" until the sign-in portal has finished playing.
+  const isSignedIn = state.status === 'signed-in' && portal === 'idle';
+
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
-    </ThemeProvider>
+    <Stack
+      screenOptions={{
+        headerStyle: { backgroundColor: colors.backgroundRaised },
+        headerTintColor: colors.text,
+        headerTitleStyle: { fontFamily: fonts.semibold },
+        contentStyle: { backgroundColor: colors.background },
+      }}>
+      {/* Every launch opens on Start, in the (auth) group. Once "Start
+          Journey" is tapped, the router moves to the first screen now
+          allowed: the app when signed in, sign-in when not. */}
+      <Stack.Protected guard={!(started && isSignedIn)}>
+        <Stack.Screen
+          name="(auth)"
+          options={{ headerShown: false, statusBarStyle: 'dark', ...FADE }}
+        />
+      </Stack.Protected>
+      <Stack.Protected guard={started && isSignedIn}>
+        <Stack.Screen name="(app)" options={{ headerShown: false, ...FADE }} />
+      </Stack.Protected>
+    </Stack>
   );
 }
+
+export default function RootLayout() {
+  const [queryClient] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
+      })
+  );
+  const [fontsLoaded] = useFonts({
+    Outfit_300Light,
+    Outfit_400Regular,
+    Outfit_500Medium,
+    Outfit_600SemiBold,
+    Outfit_700Bold,
+    Outfit_800ExtraBold,
+    ComicNeue_700Bold,
+  });
+
+  if (!fontsLoaded) return null;
+
+  return (
+    // Gestures (Daily Logs' drag to another date) need a root to report to.
+    <GestureHandlerRootView style={rootStyles.root}>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <JourneyProvider>
+            <ThemeProvider value={navigationTheme}>
+              <StatusBar style="light" />
+              <RootNavigator />
+            </ThemeProvider>
+          </JourneyProvider>
+        </AuthProvider>
+      </QueryClientProvider>
+    </GestureHandlerRootView>
+  );
+}
+
+const rootStyles = StyleSheet.create({ root: { flex: 1 } });

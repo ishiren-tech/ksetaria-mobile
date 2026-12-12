@@ -1,56 +1,62 @@
-# Welcome to your Expo app 👋
+# Ksetaria mobile
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+The Ksetaria app for iOS and Android: Expo (SDK 58) + React Native + TypeScript,
+with Expo Router. It talks to the same API (`../ksetaria-api`) and Firebase
+project (`quextoria`) as the website (`../ksetaria-web`).
 
-## Get started
-
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Set up
 
 ```bash
-npm run reset-project
+npm install
+cp .env.example .env.local   # then fill in the Firebase values from ksetaria-web/.env
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+## Run
 
-### Other setup steps
+Start the local API first (`npm run dev` in `../ksetaria-api`, port 5176). Then:
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+```bash
+npx expo run:ios       # builds a development build and opens the iOS Simulator (needs Xcode)
+npx expo run:android   # same for the Android emulator (needs Android Studio)
+npx expo start         # dev server only, once a development build is installed
+```
 
-## Learn more
+## Which API it calls
 
-To learn more about developing your project with Expo, look at the following resources:
+`src/config/env.ts` decides:
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+| Build | API |
+| --- | --- |
+| Development (`__DEV__`) | Local API on port 5176: `localhost` on the iOS Simulator, `10.0.2.2` on the Android emulator, the Mac's LAN address on a phone |
+| Release | Production, `https://quextoria-api-45030904551.asia-southeast1.run.app` |
+| `EXPO_PUBLIC_API_URL` set | That URL, in any build |
 
-## Join the community
+The local API reads and writes the live `quextoria` Firestore project; there is
+no emulator.
 
-Join our community of developers creating universal apps.
+## What's here
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+| Path | What |
+| --- | --- |
+| `src/app/sign-in.tsx` | Email or username + password, as on the web (`/api/auth/resolve-login`, Firebase sign-in, `/api/auth/session`) |
+| `src/app/(tabs)/index.tsx` | Today: the day's daily logs by category, day navigation, quick status change |
+| `src/app/log/[id].tsx` | Create (`id = new`) or edit/delete a daily log |
+| `src/app/(tabs)/profile.tsx` | Rank, XP progress, Ksetral Coins, plan, sign out |
+| `src/auth/AuthProvider.tsx` | Firebase session (persisted in AsyncStorage) and the Ksetaria user/profile |
+| `src/lib/api.ts` | REST client; every call carries the Firebase ID token |
+| `src/lib/dailyLogs.ts`, `src/lib/rank.ts` | Ported from the web app so sorting, labels and rank maths match |
+| `src/theme.ts` | Noir theme colours from `ksetaria-web/src/styles/themes/noir` |
+
+## Not done yet
+
+- **Google sign-in** shows a "coming soon" alert. It needs iOS and Android
+  OAuth clients in the Firebase project (download `GoogleService-Info.plist` /
+  `google-services.json`), the `@react-native-google-signin/google-signin`
+  module in a development build, and `signInWithCredential` with a
+  `GoogleAuthProvider` credential, then the same `/api/auth/session` and
+  `/api/auth/google/complete-signup` steps as the web.
+- Sign-up and password reset open ksetaria.com in the browser.
+- The avatar from the avatar creator is not drawn; the profile shows an
+  uploaded picture or the default icon.
+- Reminders, notes, routines, calendar, familiar chat, insights and Pro
+  billing.
