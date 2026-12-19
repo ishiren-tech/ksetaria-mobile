@@ -46,6 +46,9 @@ import { queryKeys } from '@/lib/queries';
 
 /** How many turns go back to the API as context. */
 const MAX_HISTORY_MESSAGES = 20;
+/** What she hums aloud while she thinks of a reply (heard only, not shown). */
+const THINKING_LINE = 'Mmmm...';
+
 /** How long a line waits for its voice before it is shown without it. */
 const VOICE_WAIT_MS = 6000;
 /** Stops a long conversation from growing without bound. */
@@ -80,6 +83,8 @@ type FamiliarChatValue = {
   /** This month's allowance left, 0 to 1, for the energy bar; null while unknown. */
   energy: number | null;
   send: () => void;
+  /** Sends words said aloud (heard after "Qurinoa"), as if typed and sent. */
+  sendText: (text: string) => void;
   /** What the speech bubble shows, if anything. */
   bubble: FamiliarMessage | null;
   dismissBubble: () => void;
@@ -301,11 +306,32 @@ export function FamiliarChatProvider({ children }: { children: ReactNode }) {
     [setBubble, deliver]
   );
 
+  // Her "Mmmm..." while she thinks, got ready as the chat opens so it is heard at once.
+  useEffect(() => {
+    if (isChatOpen) prepare(THINKING_LINE);
+  }, [isChatOpen, prepare]);
+
+  /** Hums aloud while a reply is on its way; the reply, when it comes, cuts it off. */
+  const hum = useCallback(() => {
+    const voice = voiceRef.current;
+    if (!voice.isVoiceOn || !voice.canSpeak || !voice.userId) return;
+    const familiar = queryClient.getQueryData<ActiveFamiliar | null>(
+      activeFamiliarKey(voice.userId)
+    );
+    void speakFamiliarLine(
+      voice.userId,
+      { id: familiar?.id ?? 'familiar', voiceKey: familiar?.voiceKey },
+      THINKING_LINE,
+      'normal'
+    );
+  }, [queryClient]);
+
   // One greeting per opening: an earlier one with nothing said since is replaced.
   const greet = useCallback(
     (text: string) => {
       const content = String(text ?? '').trim();
-      if (!content) return;
+      // Opened by "Qurinoa, ..." the question is already on its way: no greeting over it.
+      if (!content || sendingRef.current) return;
       void deliver(content, 'normal', ({ voiceMs, isLatest }) => {
         if (!isLatest) return;
         const line: FamiliarMessage = {
@@ -353,64 +379,68 @@ export function FamiliarChatProvider({ children }: { children: ReactNode }) {
       setUtterance({ id: shown.id, content: shown.content, expression: 'normal', voiceMs });
     });
 
-  const send = useCallback(async () => {
-    const text = draft.trim();
-    if (!text || isSending || !userId) return;
+  const send = useCallback(
+    async (said?: string) => {
+      const text = (said ?? draft).trim();
+      if (!text || isSending || !userId) return;
 
-    append({ id: nextId(), role: 'user', content: text });
-    setDraft('');
-    setIsSending(true);
-    sendingRef.current = true;
-    // A new question clears the last answer from the bubble.
-    setBubble(null);
+      append({ id: nextId(), role: 'user', content: text });
+      setDraft('');
+      setIsSending(true);
+      sendingRef.current = true;
+      // A new question clears the last answer from the bubble.
+      setBubble(null);
+      hum();
 
-    try {
-      const result = await sendFamiliarMessage(userId, text, history);
-      const reply = String(result?.reply ?? '').trim() || FAMILIAR_ERROR_FALLBACK;
-      setUsage(result?.usage ?? null);
-      const replyMessage: FamiliarMessage = { id: nextId(), role: 'assistant', content: reply };
-      // Still thinking until its voice is ready, then it answers aloud.
-      await showReply(replyMessage);
-      setHistory(
-        [
-          ...history,
-          { role: 'user' as const, content: text },
-          { role: 'assistant' as const, content: reply },
-        ].slice(-MAX_HISTORY_MESSAGES)
-      );
-
-      const touched = new Set(
-        (result?.actions ?? [])
-          .filter((action) => action?.ok && TOOL_KEYS[action.tool])
-          .map((action) => TOOL_KEYS[action.tool])
-      );
-      touched.forEach((key) => void queryClient.invalidateQueries({ queryKey: key(userId) }));
-    } catch (caught) {
-      // Spent: the bar empties.
-      if (caught instanceof ApiError && caught.statusCode === 429) {
-        setUsage((current) =>
-          current && current.limit !== null ? { ...current, used: current.limit } : current
+      try {
+        const result = await sendFamiliarMessage(userId, text, history);
+        const reply = String(result?.reply ?? '').trim() || FAMILIAR_ERROR_FALLBACK;
+        setUsage(result?.usage ?? null);
+        const replyMessage: FamiliarMessage = { id: nextId(), role: 'assistant', content: reply };
+        // Still thinking until its voice is ready, then it answers aloud.
+        await showReply(replyMessage);
+        setHistory(
+          [
+            ...history,
+            { role: 'user' as const, content: text },
+            { role: 'assistant' as const, content: reply },
+          ].slice(-MAX_HISTORY_MESSAGES)
         );
+
+        const touched = new Set(
+          (result?.actions ?? [])
+            .filter((action) => action?.ok && TOOL_KEYS[action.tool])
+            .map((action) => TOOL_KEYS[action.tool])
+        );
+        touched.forEach((key) => void queryClient.invalidateQueries({ queryKey: key(userId) }));
+      } catch (caught) {
+        // Spent: the bar empties.
+        if (caught instanceof ApiError && caught.statusCode === 429) {
+          setUsage((current) =>
+            current && current.limit !== null ? { ...current, used: current.limit } : current
+          );
+        }
+        // A 403 (not Pro) or 429 (allowance spent) carries the server's own reason.
+        const reason =
+          caught instanceof Error && caught.message && caught.message !== 'Request failed.'
+            ? caught.message
+            : FAMILIAR_ERROR_FALLBACK;
+        const replyMessage: FamiliarMessage = {
+          id: nextId(),
+          role: 'assistant',
+          content: reason,
+          isError: true,
+        };
+        await showReply(replyMessage);
+      } finally {
+        setIsSending(false);
+        sendingRef.current = false;
       }
-      // A 403 (not Pro) or 429 (allowance spent) carries the server's own reason.
-      const reason =
-        caught instanceof Error && caught.message && caught.message !== 'Request failed.'
-          ? caught.message
-          : FAMILIAR_ERROR_FALLBACK;
-      const replyMessage: FamiliarMessage = {
-        id: nextId(),
-        role: 'assistant',
-        content: reason,
-        isError: true,
-      };
-      await showReply(replyMessage);
-    } finally {
-      setIsSending(false);
-      sendingRef.current = false;
-    }
+    },
     // showReply only touches setters, so it never goes stale.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft, isSending, userId, queryClient, history]);
+    [draft, isSending, userId, queryClient, history]
+  );
 
   return (
     <FamiliarChatContext.Provider
@@ -422,6 +452,7 @@ export function FamiliarChatProvider({ children }: { children: ReactNode }) {
         isLowBalance: isFamiliarBalanceLow(usage),
         energy: familiarEnergy(usage),
         send: () => void send(),
+        sendText: (text: string) => void send(text),
         bubble,
         dismissBubble,
         utterance,

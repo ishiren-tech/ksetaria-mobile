@@ -96,7 +96,10 @@ export function NoteEditor({
       {sized ? (
         <NoteRichEditor
           ref={web}
-          value={value}
+          // URL-encoded on the way in: the web view's first props are pasted
+          // unescaped into a JavaScript template string, where a note's line
+          // breaks (or a backtick) break the page before the editor starts.
+          encodedValue={encodeURIComponent(value)}
           onChange={onChange}
           placeholder={placeholder}
           editable={editable}

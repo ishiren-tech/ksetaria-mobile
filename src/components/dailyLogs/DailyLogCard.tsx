@@ -9,6 +9,7 @@ import {
   FormField,
   GlassCardFooter,
   GlassCardFrame,
+  GlassFormPage,
   ReadField,
   confirmDelete,
   useCardStyles,
@@ -156,8 +157,8 @@ function FormCard({
   const deadlineDate = parseDeadline(values.deadline);
 
   return (
-    <GlassCardFrame
-      title={isEdit ? 'Edit Task' : 'Add Task'}
+    <GlassFormPage
+      label={isEdit ? 'Edit Task' : 'Add Task'}
       onClose={onClose}
       error={error}
       footer={
@@ -265,7 +266,7 @@ function FormCard({
         )}
       </FormField>
 
-      <FormField label="Remarks">
+      <FormField label="Remarks" grow>
         <CardTextInput
           value={values.remarks}
           onChangeText={(text) => update('remarks', text)}
@@ -275,7 +276,7 @@ function FormCard({
           editable={!saving}
         />
       </FormField>
-    </GlassCardFrame>
+    </GlassFormPage>
   );
 }
 

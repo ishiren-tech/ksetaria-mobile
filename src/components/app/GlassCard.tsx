@@ -1,7 +1,16 @@
 import { BlurView } from 'expo-blur';
-import type { ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+} from 'react';
 import {
   Alert,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -11,8 +20,10 @@ import {
   View,
   type TextInputProps,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { FullPageScreen, PageBanner, PageHeaderIcon } from '@/components/app/FullPage';
 import { Icon, Text } from '@/components/ui';
 import { fonts, type Palette } from '@/theme';
 import { useTheme, useThemedStyles } from '@/lib/themeContext';
@@ -140,6 +151,120 @@ export function GlassCardFrame({
 }
 
 /** Delete (when editing) on the left; Cancel and the save button on the right. */
+/** Extra room under a footer that sits at the bottom of the screen (see GlassFormPage). */
+const FooterInset = createContext(0);
+/** Whether a FormField sits in a CardRow (sharing the width) or in the page's column. */
+const InRow = createContext(false);
+/** Whether a FormField takes the page's spare height, its text box stretching with it. */
+const Grows = createContext(false);
+
+/**
+ * An add or edit form as a full page, after Profile and Settings: it fades in
+ * over the app, frosted, with the grey banner and a close button at the top
+ * and the card's footer along the bottom. No title: the buttons name the form.
+ * `fill` gives the fields the whole height (the last one stretching) instead
+ * of scrolling them.
+ */
+export function GlassFormPage({
+  label,
+  onClose,
+  error,
+  footer,
+  fill,
+  children,
+}: {
+  /** For screen readers: "Add Task", "Edit Reminder"... */
+  label: string;
+  onClose: () => void;
+  error?: string;
+  footer: ReactNode;
+  fill?: boolean;
+  children: ReactNode;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  const insets = useSafeAreaInsets();
+  // The footer sits above the home indicator, or right on the keyboard while it is up.
+  const [keyboardUp, setKeyboardUp] = useState(false);
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const contentRef = useRef<ComponentRef<typeof View>>(null);
+  const scrollState = useRef({ offset: 0, height: 0 });
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardWillShow', () => setKeyboardUp(true));
+    const hide = Keyboard.addListener('keyboardWillHide', () => setKeyboardUp(false));
+    // Once the page has shrunk above the keyboard, bring the focused field
+    // into view: its bottom just above the footer, or its top if it is taller
+    // than the room left (the remarks box, say).
+    const shown = Keyboard.addListener('keyboardDidShow', () => {
+      const input = TextInput.State.currentlyFocusedInput();
+      const content = contentRef.current;
+      if (!input || !content) return;
+      input.measureLayout(content, (_x, y, _width, height) => {
+        const { offset, height: viewport } = scrollState.current;
+        const top = y - 12;
+        const bottom = y + height + 16;
+        if (top >= offset && bottom <= offset + viewport) return;
+        const target = height + 28 > viewport ? top : bottom - viewport;
+        scrollRef.current?.scrollTo({ y: Math.max(0, target), animated: true });
+      });
+    });
+    return () => {
+      show.remove();
+      hide.remove();
+      shown.remove();
+    };
+  }, []);
+
+  const errorText = error ? (
+    <Text style={styles.error} accessibilityRole="alert">
+      {error}
+    </Text>
+  ) : null;
+  return (
+    <Animated.View
+      entering={FadeIn.duration(220)}
+      exiting={FadeOut.duration(180)}
+      style={styles.flexFill}>
+      <FullPageScreen
+        label={label}
+        actions={
+          <PageHeaderIcon ios="xmark" android="close" label={`Close ${label}`} onPress={onClose} />
+        }>
+        {/* The banner, and room for the close button above the form. */}
+        <View style={{ paddingTop: insets.top + 52 }}>
+          <PageBanner />
+        </View>
+        {fill ? (
+          <View style={[styles.pageBody, styles.flexFill]}>
+            {children}
+            {errorText}
+          </View>
+        ) : (
+          <ScrollView
+            ref={scrollRef}
+            style={styles.flexFill}
+            // At least the page's height, so a `grow` field can take what is left.
+            contentContainerStyle={styles.pageBodyFill}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            scrollEventThrottle={32}
+            onScroll={(event) => {
+              scrollState.current.offset = event.nativeEvent.contentOffset.y;
+            }}
+            onLayout={(event) => {
+              scrollState.current.height = event.nativeEvent.layout.height;
+            }}>
+            <View ref={contentRef} style={[styles.pageBody, styles.pageBodyFill]}>
+              {children}
+              {errorText}
+            </View>
+          </ScrollView>
+        )}
+        <FooterInset.Provider value={keyboardUp ? 0 : insets.bottom}>{footer}</FooterInset.Provider>
+      </FullPageScreen>
+    </Animated.View>
+  );
+}
+
 export function GlassCardFooter({
   submitLabel,
   onSubmit,
@@ -154,8 +279,14 @@ export function GlassCardFooter({
   disabled?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
+  const inset = useContext(FooterInset);
   return (
-    <View style={[styles.actions, onDelete && styles.actionsSplit]}>
+    <View
+      style={[
+        styles.actions,
+        onDelete && styles.actionsSplit,
+        inset > 0 && { paddingBottom: 14 + inset },
+      ]}>
       {onDelete ? (
         <CardButton label="Delete" tone="danger" onPress={onDelete} disabled={disabled} />
       ) : null}
@@ -176,7 +307,11 @@ export function CardHeading({ children }: { children: ReactNode }) {
 /** Two fields side by side, as the web's .add-reminder-card__row. */
 export function CardRow({ children }: { children: ReactNode }) {
   const styles = useThemedStyles(makeStyles);
-  return <View style={styles.row}>{children}</View>;
+  return (
+    <View style={styles.row}>
+      <InRow.Provider value>{children}</InRow.Provider>
+    </View>
+  );
 }
 
 export function ReadField({ label, children }: { label: string; children: ReactNode }) {
@@ -189,12 +324,25 @@ export function ReadField({ label, children }: { label: string; children: ReactN
   );
 }
 
-export function FormField({ label, children }: { label: string; children: ReactNode }) {
+/**
+ * A labelled field. `grow`: on a form page, it takes whatever height the page
+ * has spare below the fields, and the remarks box inside stretches to fill it.
+ */
+export function FormField({
+  label,
+  grow,
+  children,
+}: {
+  label: string;
+  grow?: boolean;
+  children: ReactNode;
+}) {
   const styles = useThemedStyles(makeStyles);
+  const inRow = useContext(InRow);
   return (
-    <View style={styles.field}>
+    <View style={[inRow ? styles.field : styles.fieldStacked, grow && styles.fieldGrow]}>
       <Text style={styles.label}>{label}</Text>
-      {children}
+      <Grows.Provider value={!!grow}>{children}</Grows.Provider>
     </View>
   );
 }
@@ -204,14 +352,37 @@ export function CardTextInput(props: TextInputProps) {
   const glass = useGlass();
   const palette = useTheme();
   const styles = useThemedStyles(makeStyles);
-  return (
+  const grows = useContext(Grows);
+  const stretches = !!props.multiline && grows;
+  const input = (
     <TextInput
       placeholderTextColor={glass.placeholder}
       keyboardAppearance={palette.name}
       selectionColor={palette.accent}
       {...props}
-      style={[styles.input, props.multiline && styles.textarea, props.style]}
+      // iOS stops drawing a multiline box's own placeholder once the box is
+      // tall, so a stretching box draws it itself, below.
+      placeholder={stretches ? undefined : props.placeholder}
+      style={[
+        styles.input,
+        props.multiline && styles.textarea,
+        stretches && styles.flexFill,
+        props.style,
+      ]}
     />
+  );
+  if (!stretches) return input;
+  return (
+    <View style={styles.flexFill}>
+      {input}
+      {props.placeholder && !props.value ? (
+        <Text
+          style={[styles.stretchPlaceholder, { color: glass.placeholder }]}
+          pointerEvents="none">
+          {props.placeholder}
+        </Text>
+      ) : null}
+    </View>
   );
 }
 
@@ -348,6 +519,9 @@ const makeStyles = (palette: Palette) => {
       backgroundColor: light ? 'rgba(15, 23, 42, 0.051)' : 'rgba(255, 255, 255, 0.06)',
     },
     body: { paddingHorizontal: 18, paddingTop: 10, paddingBottom: 16, gap: 14 },
+    flexFill: { flex: 1 },
+    pageBody: { paddingHorizontal: 20, paddingBottom: 16, gap: 14 },
+    pageBodyFill: { flexGrow: 1 },
     heading: {
       fontFamily: fonts.semibold,
       fontSize: 17,
@@ -357,6 +531,8 @@ const makeStyles = (palette: Palette) => {
     },
     row: { flexDirection: 'row', gap: 14 },
     field: { flex: 1, minWidth: 0, gap: 6 },
+    fieldStacked: { minWidth: 0, gap: 6 },
+    fieldGrow: { flexGrow: 1 },
     label: {
       fontFamily: fonts.semibold,
       fontSize: 11,
@@ -368,6 +544,16 @@ const makeStyles = (palette: Palette) => {
     value: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 21, color: palette.text },
     input: makeCardStyles(palette).input,
     textarea: { minHeight: 84, textAlignVertical: 'top' },
+    // Where the box's own placeholder sits: inside its border and padding.
+    stretchPlaceholder: {
+      position: 'absolute',
+      top: 11,
+      left: 13,
+      right: 13,
+      fontFamily: fonts.regular,
+      fontSize: 15,
+      lineHeight: 20,
+    },
     error: {
       fontFamily: fonts.regular,
       fontSize: 13,

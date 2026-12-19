@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 
 import { AppPage } from '@/components/app/AppPage';
+import type { SwipeAction } from '@/components/app/SwipeActions';
 import {
   HeaderAddButton,
   SearchField,
@@ -123,6 +124,8 @@ export default function DailyLogsScreen() {
   // Logs dropped on another date, shown there while the move saves.
   const [moves, setMoves] = useState<Record<string, string>>({});
   const isMoving = Object.keys(moves).length > 0;
+  // The one log whose swipe actions are open, if any.
+  const [swipedId, setSwipedId] = useState<string | null>(null);
 
   const category =
     CATEGORY_FILTERS.find((filter) => filter.value === categoryFilter)?.category ?? null;
@@ -223,6 +226,47 @@ export default function DailyLogsScreen() {
   });
   const { attachArea, attachList, listProps, registerDate, dropDate, draggingId } = drag;
 
+  async function handleDuplicate(log: DailyLog) {
+    try {
+      await save.mutateAsync({ payload: movedToDatePayload(log, log.date) });
+    } catch (error) {
+      Alert.alert(
+        'Could not duplicate the task',
+        error instanceof Error ? error.message : 'Please try again.'
+      );
+    }
+  }
+
+  /** Swiped left, as in Notes: edit, duplicate or delete without opening the log. */
+  function swipeActions(log: DailyLog): SwipeAction[] {
+    return [
+      {
+        key: 'edit',
+        label: 'Edit',
+        ios: 'pencil',
+        android: 'edit',
+        color: '#a1a1aa',
+        onPress: () => setCard({ mode: 'edit', log }),
+      },
+      {
+        key: 'duplicate',
+        label: 'Duplicate',
+        ios: 'plus.square.on.square',
+        android: 'content_copy',
+        color: '#38bdf8',
+        onPress: () => void handleDuplicate(log),
+      },
+      {
+        key: 'delete',
+        label: 'Delete',
+        ios: 'trash.fill',
+        android: 'delete',
+        color: '#f87171',
+        onPress: () => handleDelete(log),
+      },
+    ];
+  }
+
   function handleDelete(log: DailyLog) {
     confirmDeleteDailyLog(() => {
       setCard(CARD_CLOSED);
@@ -299,8 +343,10 @@ export default function DailyLogsScreen() {
             <SectionList
               ref={attachList}
               {...listProps}
+              // Scrolling closes an open row, as in Notes.
+              onScrollBeginDrag={() => setSwipedId(null)}
               sections={sections}
-              extraData={[draggingId, dropDate, isDeletedView, isMoving]}
+              extraData={[draggingId, dropDate, isDeletedView, isMoving, swipedId]}
               keyExtractor={(log) => log.id}
               renderSectionHeader={({ section }) => (
                 <View ref={registerDate(section.key)} style={styles.dateHeadingRow}>
@@ -316,6 +362,18 @@ export default function DailyLogsScreen() {
                   drag={drag}
                   // Deleted logs are read only, as on the web.
                   onPress={isDeletedView ? undefined : () => setCard({ mode: 'view', log: item })}
+                  swipe={
+                    isDeletedView || isMoving
+                      ? undefined
+                      : {
+                          actions: swipeActions(item),
+                          open: swipedId === item.id,
+                          onOpenChange: (open) =>
+                            setSwipedId((current) =>
+                              open ? item.id : current === item.id ? null : current
+                            ),
+                        }
+                  }
                 />
               )}
               stickySectionHeadersEnabled={false}

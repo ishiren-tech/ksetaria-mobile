@@ -9,7 +9,7 @@ import { useReducedMotion } from 'react-native-reanimated';
  * - The portal sign-in plays, as on ksetaria-web (AuthPage enterApp,
  *   SkyGateBackground): the portal draws closer while the credentials are
  *   checked ('zooming'), then, once they are accepted, the sky rushes into it
- *   and whites out ('diving'). The root layout keeps the auth screens up until
+ *   and fades to black ('diving'). The root layout keeps the auth screens up until
  *   the portal is back to 'idle', so the dive is never cut short by the app
  *   taking over the moment the sign-in lands.
  */

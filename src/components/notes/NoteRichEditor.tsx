@@ -182,7 +182,7 @@ html, body { margin: 0; padding: 0; height: 100%; background: transparent; overf
 
 export default function NoteRichEditor({
   ref,
-  value,
+  encodedValue,
   placeholder,
   look,
   editable = true,
@@ -193,7 +193,8 @@ export default function NoteRichEditor({
   onFormatState,
 }: {
   ref?: Ref<NoteRichEditorHandle>;
-  value: string;
+  /** The note's markdown, URL-encoded (see NoteEditor). */
+  encodedValue: string;
   placeholder?: string;
   look: NoteEditorLook;
   editable?: boolean;
@@ -209,6 +210,7 @@ export default function NoteRichEditor({
   dom?: DOMProps;
 }) {
   useFonts({ Outfit_400Regular, Outfit_700Bold });
+  const value = decodeURIComponent(encodedValue);
   const root = useRef<HTMLDivElement>(null);
   // The values this editor sent out, so the app passing one back (which
   // arrives late, after more typing) is not taken as a new note to show.

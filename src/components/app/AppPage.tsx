@@ -1,7 +1,7 @@
 import { BlurView } from 'expo-blur';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { css, cubicBezier, useReducedMotion } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, Keyframe, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/ui';
@@ -17,16 +17,27 @@ import { useAppShell } from './AppShell';
  * then the page body. The web's mobile header carries no title; the drawer
  * says where you are.
  *
- * The header slides down into place as a page opens. Its frosted glass has no
+ * Its frosted glass has no
  * hard bottom edge: below it, thinner and thinner layers of blur and tint
  * dissolve into the page, so what scrolls up under it fades into the glass.
  */
 
-const slideDown = css.keyframes({
-  '0%': { opacity: 0, transform: [{ translateY: -48 }] },
-  '100%': { opacity: 1, transform: [{ translateY: 0 }] },
-});
-const SLIDE_EASING = cubicBezier(0.22, 1, 0.36, 1);
+/**
+ * How a page arrives (the stack swaps pages without an animation): its header
+ * controls drop in and fade up, the menu button, then the selectors, search and
+ * add button, then the row below, a beat apart, as the list's rows do; then the
+ * body fades in. The header's glass stays put: blur can't be faded on iOS, it
+ * only pops. These run on the UI thread as layout animations.
+ */
+const ENTER_EASING = Easing.out(Easing.cubic);
+const dropIn = (delay: number) =>
+  new Keyframe({
+    0: { opacity: 0, transform: [{ translateY: -10 }] },
+    100: { opacity: 1, transform: [{ translateY: 0 }], easing: ENTER_EASING },
+  })
+    .duration(320)
+    .delay(delay);
+const bodyIn = FadeIn.duration(260).delay(60).easing(ENTER_EASING);
 
 /** The fade under the header: a band of blur at each step, each fainter. */
 const FADE_BANDS = [14, 9, 5, 2];
@@ -72,25 +83,7 @@ export function AppPage({
 
   return (
     <View style={styles.page}>
-      {variant === 'dashboard' ? (
-        <>
-          <BlurView style={StyleSheet.absoluteFill} intensity={20} tint={palette.blurTint} />
-          <View style={[StyleSheet.absoluteFill, styles.dashboardGlass]} />
-        </>
-      ) : null}
-      <Animated.View
-        style={[
-          styles.header,
-          { paddingTop: insets.top + 12 },
-          glassHeader &&
-            !reduceMotion && {
-              animationName: slideDown,
-              animationDuration: '520ms',
-              animationTimingFunction: SLIDE_EASING,
-              animationFillMode: 'both',
-            },
-        ]}
-        accessibilityLabel={title}>
+      <View style={[styles.header, { paddingTop: insets.top + 12 }]} accessibilityLabel={title}>
         {glassHeader ? (
           <>
             <BlurView style={StyleSheet.absoluteFill} intensity={20} tint={palette.blurTint} />
@@ -110,21 +103,33 @@ export function AppPage({
           </>
         ) : null}
         <View style={styles.firstRow}>
-          <Pressable
-            onPress={openMenu}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Open sidebar menu"
-            style={({ pressed }) => [styles.menuButton, pressed && styles.menuPressed]}>
-            <Text style={styles.menuGlyph}>☰</Text>
-          </Pressable>
-          <View style={[styles.controls, headerBelow || stacked ? styles.controlsHalf : null]}>
+          <Animated.View entering={reduceMotion ? undefined : dropIn(0)}>
+            <Pressable
+              onPress={openMenu}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Open sidebar menu"
+              style={({ pressed }) => [styles.menuButton, pressed && styles.menuPressed]}>
+              <Text style={styles.menuGlyph}>☰</Text>
+            </Pressable>
+          </Animated.View>
+          <Animated.View
+            entering={reduceMotion ? undefined : dropIn(50)}
+            style={[styles.controls, headerBelow || stacked ? styles.controlsHalf : null]}>
             {headerControls}
-          </View>
+          </Animated.View>
         </View>
-        {headerBelow ? <View style={styles.below}>{headerBelow}</View> : null}
+        {headerBelow ? (
+          <Animated.View entering={reduceMotion ? undefined : dropIn(100)} style={styles.below}>
+            {headerBelow}
+          </Animated.View>
+        ) : null}
+      </View>
+      {/* The page arrives by fading in over the shell's sheet (the stack itself
+          swaps pages without an animation). */}
+      <Animated.View entering={reduceMotion ? undefined : bodyIn} style={styles.body}>
+        {children}
       </Animated.View>
-      <View style={styles.body}>{children}</View>
     </View>
   );
 }
@@ -144,10 +149,6 @@ const makeStyles = (colors: Palette) =>
       zIndex: 1,
     },
     headerGlass: { backgroundColor: colors.surfaceGlass },
-    // Home's one sheet: Blanc washes it slate (.home-dashboard-card).
-    dashboardGlass: {
-      backgroundColor: colors.name === 'light' ? 'rgba(148, 163, 184, 0.32)' : colors.surfaceGlass,
-    },
     // Hung just below the header's bottom edge.
     fade: {
       position: 'absolute',

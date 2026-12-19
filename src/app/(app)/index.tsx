@@ -23,8 +23,9 @@ import type { Palette } from '@/theme';
 /*
  * Home, after ksetaria-web's HomePage / HomeDashboard at phone width
  * (shared/home-dashboard.css @media max-width 1180px and 720px):
- *  - the header carries the Ksetral Shop, Mailbox and Notifications, the
- *    last two with their unread counts; each opens as a full page;
+ *  - the header carries the Mailbox and Notifications with their unread
+ *    counts, each opening as a full page (the Ksetral Shop button is hidden
+ *    for now, behind SHOW_SHOP_BUTTON);
  *  - the familiar (or the Ksetral Rift it comes out of) and the task insights
  *    donut side by side, then today's reminders and the holidays left this
  *    year side by side, then the note, full width, on one sheet of glass that
@@ -41,6 +42,8 @@ type HeaderCard = 'shop' | 'mail' | 'notifications';
 // in the same notification the Ksetral Rift uses when it is closed.
 const SHOP_MESSAGE_TITLE = 'NOTIFICATION';
 const SHOP_MESSAGE_PARAGRAPHS = ['The Ksetral Shop has not opened yet.\nComing Soon!'];
+// Hidden from the header for now; set to true to bring the shop button back.
+const SHOW_SHOP_BUTTON = false;
 
 export default function HomeScreen() {
   const styles = useThemedStyles(makeStyles);
@@ -75,12 +78,14 @@ export default function HomeScreen() {
       variant="dashboard"
       headerControls={
         <>
-          <HeaderIconButton
-            ios="storefront"
-            android="storefront"
-            label="Ksetral Shop"
-            onPress={() => setCard('shop')}
-          />
+          {SHOW_SHOP_BUTTON ? (
+            <HeaderIconButton
+              ios="storefront"
+              android="storefront"
+              label="Ksetral Shop"
+              onPress={() => setCard('shop')}
+            />
+          ) : null}
           <HeaderIconButton
             ios="envelope"
             android="mail"

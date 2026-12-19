@@ -9,6 +9,7 @@ import {
   FormField,
   GlassCardFooter,
   GlassCardFrame,
+  GlassFormPage,
   ReadField,
   confirmDelete,
 } from '@/components/app/GlassCard';
@@ -187,8 +188,8 @@ function FormCard({ mode, reminder, onClose, onSubmit, onDelete }: CardProps) {
   const remindPeriod = values.remindAt.getHours() >= 12 ? 'PM' : 'AM';
 
   return (
-    <GlassCardFrame
-      title={isEdit ? 'Edit Reminder' : 'Add Reminder'}
+    <GlassFormPage
+      label={isEdit ? 'Edit Reminder' : 'Add Reminder'}
       onClose={onClose}
       error={error}
       footer={
@@ -283,7 +284,7 @@ function FormCard({ mode, reminder, onClose, onSubmit, onDelete }: CardProps) {
         </FormField>
       </CardRow>
 
-      <FormField label="Remarks">
+      <FormField label="Remarks" grow>
         <CardTextInput
           value={values.notes}
           onChangeText={(text) => update('notes', text)}
@@ -292,7 +293,7 @@ function FormCard({ mode, reminder, onClose, onSubmit, onDelete }: CardProps) {
           editable={!saving}
         />
       </FormField>
-    </GlassCardFrame>
+    </GlassFormPage>
   );
 }
 

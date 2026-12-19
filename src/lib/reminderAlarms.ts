@@ -12,12 +12,13 @@ import { ReminderChannel, ReminderStatus, type Reminder, type ReminderPayload } 
 /*
  * In-App reminders as alarms. Each upcoming one is scheduled as a system alarm
  * (modules/ksetaria-alarms, AlarmKit), so it rings at its time even with the
- * app closed, with Close and Snooze on the lock screen. While the app is open
+ * app closed, with Close and Snooze on the lock screen (that Snooze sets a new
+ * alarm itself; its reminder's Remind at is moved to match here). While the app is open
  * a ringing alarm, or a due reminder that has no alarm, also brings up the
  * alarm screen with the familiar (components/reminders/ReminderAlarm).
  *
  * Close and Snooze do what the web's in-app reminder popup does: Close marks
- * the reminder Sent; Snooze moves its time on by 10 minutes. An alarm closed
+ * the reminder Sent; Snooze moves its Remind at on by 10 minutes. An alarm closed
  * on the lock screen is noticed here (its alarm is gone after its time) and the
  * reminder is marked Sent then.
  */
@@ -172,6 +173,16 @@ export function useReminderAlarms() {
             }
             continue;
           }
+          // Snoozed on the lock screen: the reminder's Remind at follows the alarm.
+          if (record.snoozed && reminder && reminder.remindAt === record.remindAt) {
+            const remindAt = formatDateTimeDMY(new Date(record.fireDate));
+            ReminderAlarms.retag(record.id, remindAt);
+            live.add(alarmKey(record.reminderId, remindAt));
+            await saveReminder(reminder, { remindAt, status: ReminderStatus.Upcoming }).catch(
+              () => {}
+            );
+            continue;
+          }
           if (record.state === 'scheduled') {
             const fire = reminder ? fireTime(reminder) : null;
             const wanted =
@@ -179,6 +190,8 @@ export function useReminderAlarms() {
               reminder.status !== ReminderStatus.Sent &&
               reminder.remindAt === record.remindAt &&
               reminder.reminder === record.title &&
+              // Made before Snooze followed Remind at: set again with the new Snooze.
+              record.snoozeMinutes !== undefined &&
               fire !== null &&
               fire > now;
             if (!wanted) {
@@ -278,14 +291,19 @@ export function useReminderAlarms() {
     }
   }, [active, settle, saveReminder]);
 
-  /** Snooze: it rings again in 10 minutes. */
+  /**
+   * Snooze: its Remind at moves on by 10 minutes (from its own time, not from
+   * now), and by 10 more while that is still past, so it never rings at once.
+   */
   const snooze = useCallback(() => {
     if (!active) return;
     settle(active);
     if (active.reminder) {
-      const remindAt = formatDateTimeDMY(
-        new Date(Date.now() + REMINDER_ALARM_SNOOZE_MINUTES * 60_000)
-      );
+      const step = REMINDER_ALARM_SNOOZE_MINUTES * 60_000;
+      const from = parseReminderTime(active.remindAt)?.getTime() ?? Date.now();
+      let next = from + step;
+      while (next <= Date.now()) next += step;
+      const remindAt = formatDateTimeDMY(new Date(next));
       void saveReminder(active.reminder, { remindAt, status: ReminderStatus.Upcoming }).catch(
         () => {}
       );

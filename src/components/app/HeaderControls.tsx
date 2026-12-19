@@ -1,3 +1,4 @@
+import { BlurView } from 'expo-blur';
 import { useRef, useState, type ComponentRef } from 'react';
 import {
   Modal,
@@ -273,11 +274,17 @@ export function HeaderAddButton({
         showLabel && styles.addLabelled,
         pressed && styles.addPressed,
       ]}>
-      <Icon ios="plus" android="add" size={16} color={palette.onAction} />
+      {/* As the rows' swipe-left Edit button: frosted glass, edged and tinted grey. */}
+      <BlurView style={StyleSheet.absoluteFill} intensity={30} tint={palette.blurTint} />
+      <View style={[StyleSheet.absoluteFill, styles.addTint]} />
+      <Icon ios="plus" android="add" size={18} color={ADD_COLOR} />
       {showLabel ? <Text style={styles.addLabel}>{label}</Text> : null}
     </Pressable>
   );
 }
+
+/** The rows' Edit grey (Daily Logs' swipe actions). */
+const ADD_COLOR = '#a1a1aa';
 
 const makeStyles = (colors: Palette) => {
   const light = colors.name === 'light';
@@ -348,14 +355,17 @@ const makeStyles = (colors: Palette) => {
     add: {
       width: 39,
       height: 39,
-      borderRadius: 8,
+      borderRadius: 12,
+      borderWidth: 1.5,
+      borderColor: ADD_COLOR,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: colors.action,
+      overflow: 'hidden',
     },
-    addPressed: { backgroundColor: colors.actionPressed },
+    addTint: { backgroundColor: `${ADD_COLOR}22` },
+    addPressed: { opacity: 0.7 },
     addLabelled: { width: 'auto', flexDirection: 'row', gap: 6, paddingHorizontal: 14 },
-    addLabel: { fontFamily: fonts.semibold, fontSize: 14, color: colors.onAction },
+    addLabel: { fontFamily: fonts.semibold, fontSize: 14, color: ADD_COLOR },
     iconButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
     badge: {
       position: 'absolute',

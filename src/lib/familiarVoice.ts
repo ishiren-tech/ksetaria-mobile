@@ -3,6 +3,7 @@ import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-aud
 import { Directory, File, Paths } from 'expo-file-system';
 import { getIdToken } from 'firebase/auth';
 
+import { Speech } from '../../modules/ksetaria-speech';
 import { API_BASE_URL } from '@/config/env';
 import type { FamiliarExpression } from '@/lib/familiar';
 import { auth } from '@/lib/firebase';
@@ -68,16 +69,58 @@ async function speechFile(
 }
 
 /**
- * How much the voice is played up: 1.2 lifts the pitch about three semitones
- * (and the pace by a fifth), from the highest voice OpenAI has to a small
- * child's. Less loses the child; the familiar is asked to speak slowly instead.
+ * How much the voice is played up: 1.28 lifts the pitch about four semitones
+ * (and the pace by over a quarter), from the highest voice OpenAI has to a
+ * small child's. Less loses the child; the familiar is asked to speak slowly instead.
  */
-const VOICE_LIFT = 1.2;
+const VOICE_LIFT = 1.28;
 
 let player: AudioPlayer | null = null;
+/**
+ * The player used while listening for "Qurinoa": it leaves the audio session
+ * on when a line ends. The usual one switches it off (so music comes back up),
+ * which would cut the microphone off too.
+ */
+let listeningPlayer: AudioPlayer | null = null;
+
+function playerFor(listening: boolean) {
+  if (listening) {
+    listeningPlayer ??= createAudioPlayer(null, { keepAudioSessionActive: true });
+    listeningPlayer.shouldCorrectPitch = false;
+    return listeningPlayer;
+  }
+  // Played without pitch correction, a faster rate raises the voice too.
+  player ??= createAudioPlayer();
+  player.shouldCorrectPitch = false;
+  return player;
+}
+
+/** Stops whichever is playing. Only then: pausing switches the session off, mid-listen too. */
+function pauseAll() {
+  if (player?.playing) player.pause();
+  if (listeningPlayer?.playing) listeningPlayer.pause();
+}
 let audioModeReady: Promise<void> | null = null;
 /** Bumped by every new line and every stop: a line still loading checks it before playing. */
 let latestLine = 0;
+/** When the line playing now ends (ms since 1970); 0 when she is quiet. */
+let speakingUntil = 0;
+
+/**
+ * Until when the familiar is talking, or 0: listening for "Qurinoa" leaves
+ * her own voice out (it would hear itself).
+ */
+export function familiarSpeakingUntil() {
+  return speakingUntil > Date.now() ? speakingUntil : 0;
+}
+
+/**
+ * Listening sets up the audio session itself (play and record, through the
+ * speaker); once it stops, the next line sets the voice's own mode again.
+ */
+export function resetFamiliarAudioMode() {
+  audioModeReady = null;
+}
 
 /** Fetches a line's audio ahead of time, so it can be said at once when it comes. */
 export async function prepareFamiliarLine(
@@ -124,7 +167,8 @@ export async function speakFamiliarLine(
   { waitMs = Infinity }: { waitMs?: number } = {}
 ): Promise<number | null> {
   const line = ++latestLine;
-  player?.pause();
+  speakingUntil = 0;
+  pauseAll();
   if (!text.trim()) return null;
   try {
     // Too slow, and it is shown without its voice; the audio is still kept for next time.
@@ -136,22 +180,21 @@ export async function speakFamiliarLine(
     // Its voice is heard even with the ringer on silent, like a voice assistant
     // (the chat's speaker switch is how to quiet her), and music dips under it.
     // iOS refuses ducking for audio that keeps to the silent switch.
-    audioModeReady ??= setAudioModeAsync({
-      playsInSilentMode: true,
-      interruptionMode: 'duckOthers',
-    }).catch((error) => {
-      // Tried again with the next line, rather than failing every line after.
-      audioModeReady = null;
-      throw error;
-    });
-    await audioModeReady;
-    if (line !== latestLine) return null;
-    if (!player) {
-      player = createAudioPlayer();
-      // Played without pitch correction, a faster rate raises the voice too.
-      player.shouldCorrectPitch = false;
+    // While listening, the session is already set for her to be heard (and
+    // switching it would cut the microphone off).
+    if (!Speech.isActive()) {
+      audioModeReady ??= setAudioModeAsync({
+        playsInSilentMode: true,
+        interruptionMode: 'duckOthers',
+      }).catch((error) => {
+        // Tried again with the next line, rather than failing every line after.
+        audioModeReady = null;
+        throw error;
+      });
+      await audioModeReady;
     }
-    const audio = player;
+    if (line !== latestLine) return null;
+    const audio = playerFor(Speech.isActive());
     audio.replace({ uri: file.uri });
     // Set again for each line, as each one is a new item for the player.
     audio.setPlaybackRate(VOICE_LIFT);
@@ -159,7 +202,9 @@ export async function speakFamiliarLine(
     const seconds = await loadedSeconds(audio, line);
     if (line !== latestLine) return null;
     audio.play();
-    return seconds ? (seconds * 1000) / VOICE_LIFT : null;
+    const ms = seconds ? (seconds * 1000) / VOICE_LIFT : null;
+    speakingUntil = Date.now() + (ms ?? 4000);
+    return ms;
   } catch (error) {
     if (__DEV__) console.warn('Familiar voice:', error);
     // The words are still shown; going without the voice is fine.
@@ -170,7 +215,8 @@ export async function speakFamiliarLine(
 /** Stops the familiar mid-word, and any line still on its way. */
 export function stopFamiliarVoice() {
   latestLine += 1;
-  player?.pause();
+  speakingUntil = 0;
+  pauseAll();
 }
 
 const VOICE_SETTING_KEY = 'ksetaria.familiarVoice';

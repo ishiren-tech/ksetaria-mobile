@@ -41,8 +41,14 @@ export function SidebarMenu({
   const plan = SubscriptionLabel[user.subscription] ?? 'Free';
 
   function go(item: NavItem) {
-    onClose();
-    if (pathname !== item.href) router.replace(item.href);
+    if (pathname === item.href) {
+      onClose();
+      return;
+    }
+    // The page is built first, while nothing moves, and the sidebar slides
+    // shut over it once it is there: built during the slide, it held frames up.
+    router.replace(item.href);
+    requestAnimationFrame(() => requestAnimationFrame(onClose));
   }
 
   function pressFooter(key: FooterKey) {

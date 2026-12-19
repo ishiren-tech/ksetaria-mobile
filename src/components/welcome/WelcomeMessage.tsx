@@ -12,18 +12,24 @@ import {
   useTypedText,
   type MessageIcon,
 } from '@/components/app/TypewriterMessagePopup';
+import { AvatarCreator } from '@/components/avatar/AvatarCreator';
+import { preloadAvatarSprites } from '@/components/avatar/AvatarFigure';
 import { toProfileUpdate } from '@/lib/api';
-import { useProfile, useSaveProfile } from '@/lib/queries';
+import { AVATAR_CATALOG } from '@/lib/avatar/catalog';
+import { createDefaultAvatar, hasAvatar } from '@/lib/avatar/model';
+import { useProfile, useSaveAvatar, useSaveProfile } from '@/lib/queries';
 import {
+  WELCOME_AFTER_AVATAR,
   WELCOME_BEGIN_LABEL,
   WELCOME_INPUT_PLACEHOLDER,
+  WELCOME_INTRO,
   WELCOME_NAME_TOO_LONG,
   WELCOME_OPEN_DELAY_MS,
-  WELCOME_PARAGRAPHS,
   WELCOME_SAVE_ERROR,
   WELCOME_SAVING_LABEL,
   WELCOME_SUBMIT_LABEL,
   WELCOME_TITLE,
+  WELCOME_TO_CREATOR_DELAY_MS,
   needsWelcome,
   registrationCompleteMessage,
   validateWelcomeName,
@@ -31,44 +37,89 @@ import {
 
 /*
  * The Administrator's welcome, after ksetaria-web's WelcomeMessagePopup: the
- * same typed message card as the Ksetral Rift's notifications, opened once
- * for someone with an avatar but no name. It types three paragraphs, asks for
- * a nickname, answers a name that won't do in the card itself, saves it, and
- * closes only from Begin the Journey.
+ * same typed message card as the Ksetral Rift's notifications. For a new
+ * adventurer it greets them and sends them to make their avatar, opens the
+ * avatar creator, then comes back to admire it and ask for a nickname,
+ * answering a name that won't do in the card itself. It saves the name and
+ * closes only from Begin the Journey. Someone who left after making their
+ * avatar starts again from the admiring line.
  */
 
 const SPARKLE: MessageIcon = { ios: 'sparkle', android: 'auto_awesome' };
-const LAST_INTRO = WELCOME_PARAGRAPHS.length - 1;
 
-/** Opens the welcome when the freshly fetched profile has no name yet. */
+type Part = 'intro' | 'afterAvatar';
+type Step = 'waiting' | 'intro' | 'toCreator' | 'creator' | 'afterAvatar' | 'finished';
+
+/** Runs the welcome once the freshly fetched profile shows what is missing. */
 export function WelcomeMessageGate() {
   const profileQuery = useProfile();
-  const [open, setOpen] = useState(false);
-  const [finished, setFinished] = useState(false);
-  // As for the avatar, only a fresh answer from the API decides.
-  const shouldOpen =
-    !finished && profileQuery.isFetchedAfterMount && needsWelcome(profileQuery.data);
+  const saveAvatar = useSaveAvatar();
+  const [step, setStep] = useState<Step>('waiting');
+  // The session's copy can be older than a profile changed on another device,
+  // so only a fresh answer from the API decides.
+  const fresh = profileQuery.isFetchedAfterMount;
+  const profile = profileQuery.data;
+  const opening: Step | null =
+    step !== 'waiting' || !fresh
+      ? null
+      : !hasAvatar(profile?.avatar)
+        ? 'intro'
+        : needsWelcome(profile)
+          ? 'afterAvatar'
+          : null;
 
   useEffect(() => {
-    if (!shouldOpen) return;
-    const timer = setTimeout(() => setOpen(true), WELCOME_OPEN_DELAY_MS);
+    if (!opening) return;
+    // The creator shows nothing until its sprites are in, so loading starts now.
+    if (opening === 'intro') void preloadAvatarSprites(createDefaultAvatar(AVATAR_CATALOG));
+    const timer = setTimeout(() => setStep(opening), WELCOME_OPEN_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [shouldOpen]);
+  }, [opening]);
 
-  // Saving the name ends shouldOpen; the card stays until Begin the Journey.
+  // The message fades out before the creator fades in.
+  useEffect(() => {
+    if (step !== 'toCreator') return;
+    const timer = setTimeout(() => setStep('creator'), WELCOME_TO_CREATOR_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [step]);
+
+  // Which half of the message is on screen; kept while it fades out.
+  const part: Part = step === 'afterAvatar' || step === 'finished' ? 'afterAvatar' : 'intro';
+
   return (
-    <MessagePopupModal visible={open}>
-      <WelcomeCard
-        onBegin={() => {
-          setFinished(true);
-          setOpen(false);
+    <>
+      <MessagePopupModal visible={step === 'intro' || step === 'afterAvatar'}>
+        <WelcomeCard
+          key={part}
+          part={part}
+          onToCreator={() => setStep('toCreator')}
+          onBegin={() => setStep('finished')}
+        />
+      </MessagePopupModal>
+      <AvatarCreator
+        visible={step === 'creator'}
+        onSave={async (avatar) => {
+          await saveAvatar.mutateAsync(avatar);
+          // The saved avatar is in the profile now, so waiting opens the rest.
+          setStep('waiting');
         }}
       />
-    </MessagePopupModal>
+    </>
   );
 }
 
-function WelcomeCard({ onBegin }: { onBegin: () => void }) {
+function WelcomeCard({
+  part,
+  onToCreator,
+  onBegin,
+}: {
+  part: Part;
+  /** The intro's last line is read: on to the avatar creator. */
+  onToCreator: () => void;
+  onBegin: () => void;
+}) {
+  const lines = part === 'intro' ? WELCOME_INTRO : WELCOME_AFTER_AVATAR;
+  const lastLine = lines.length - 1;
   const profileQuery = useProfile();
   const save = useSaveProfile();
   const [introIndex, setIntroIndex] = useState(0);
@@ -77,12 +128,12 @@ function WelcomeCard({ onBegin }: { onBegin: () => void }) {
   const [name, setName] = useState('');
   const [registered, setRegistered] = useState(false);
 
-  const text = answer?.text ?? WELCOME_PARAGRAPHS[introIndex];
+  const text = answer?.text ?? lines[introIndex];
   const { shown, done } = useTypedText(
     text,
     answer ? `answer-${answer.nonce}` : `intro-${introIndex}`
   );
-  const asksForName = introIndex === LAST_INTRO && (done || answer != null);
+  const asksForName = part === 'afterAvatar' && introIndex === lastLine && (done || answer != null);
 
   function say(next: string) {
     setAnswer((current) => ({ text: next, nonce: (current?.nonce ?? 0) + 1 }));
@@ -91,7 +142,10 @@ function WelcomeCard({ onBegin }: { onBegin: () => void }) {
   function changeName(next: string) {
     setName(next);
     // Said once as the name runs over, not again for every extra letter.
-    if (validateWelcomeName(next) === WELCOME_NAME_TOO_LONG && answer?.text !== WELCOME_NAME_TOO_LONG) {
+    if (
+      validateWelcomeName(next) === WELCOME_NAME_TOO_LONG &&
+      answer?.text !== WELCOME_NAME_TOO_LONG
+    ) {
       say(WELCOME_NAME_TOO_LONG);
     }
   }
@@ -130,7 +184,9 @@ function WelcomeCard({ onBegin }: { onBegin: () => void }) {
     footer = (
       <MessageButton
         label={MESSAGE_NEXT_LABEL}
-        onPress={() => setIntroIndex((current) => Math.min(current + 1, LAST_INTRO))}
+        onPress={() =>
+          introIndex === lastLine ? onToCreator() : setIntroIndex((current) => current + 1)
+        }
         disabled={!done}
       />
     );
@@ -163,7 +219,11 @@ function WelcomeCard({ onBegin }: { onBegin: () => void }) {
   }
 
   return (
-    <MessageCard title={WELCOME_TITLE} icon={SPARKLE} size={registered ? 'complete' : 'tall'} footer={footer}>
+    <MessageCard
+      title={WELCOME_TITLE}
+      icon={SPARKLE}
+      size={registered ? 'complete' : 'tall'}
+      footer={footer}>
       <MessageParagraph
         key={answer ? `answer-${answer.nonce}` : introIndex}
         text={text}

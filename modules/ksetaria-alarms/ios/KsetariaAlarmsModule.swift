@@ -1,3 +1,4 @@
+import AppIntents
 import ExpoModulesCore
 import Foundation
 import SwiftUI
@@ -9,8 +10,10 @@ import AlarmKit
 /*
  * Reminders as system alarms (AlarmKit, iOS 26+): each one rings at its time
  * on the lock screen, full screen, through silent mode, whether or not the app
- * is running, with Close (stop) and Snooze (rings again after a few minutes,
- * handled by the system).
+ * is running, with Close (stop) and Snooze. Snooze runs SnoozeReminderAlarm
+ * below: the alarm rings again 10 minutes after the reminder's own time (not
+ * after the tap), and by 10 more while that is still past. Its record is then
+ * marked `snoozed`, for the app to move the reminder's Remind at to match.
  *
  * The system keeps only the alarm, so the module keeps a small record of which
  * reminder each alarm belongs to. `list` returns those records with the
@@ -77,40 +80,18 @@ public class KsetariaAlarmsModule: Module {
           throw Exception(name: "AlarmsNotAuthorized", description: "Alarms are not allowed for Ksetaria")
         }
         let id = UUID()
-        let grey = Color(red: 0.392, green: 0.455, blue: 0.545)
-        let alert = AlarmPresentation.Alert(
-          title: LocalizedStringResource(String.LocalizationValue(options.title)),
-          stopButton: AlarmButton(
-            text: LocalizedStringResource(String.LocalizationValue(options.closeLabel)),
-            textColor: .white,
-            systemImageName: "xmark"
-          ),
-          secondaryButton: AlarmButton(
-            text: LocalizedStringResource(String.LocalizationValue(options.snoozeLabel)),
-            textColor: .white,
-            systemImageName: "zzz"
-          ),
-          secondaryButtonBehavior: .countdown
+        try await Self.scheduleAlarm(
+          id: id,
+          record: [
+            "reminderId": options.reminderId,
+            "remindAt": options.remindAt,
+            "title": options.title,
+            "fireDate": options.fireDate,
+            "snoozeMinutes": options.snoozeMinutes,
+            "closeLabel": options.closeLabel,
+            "snoozeLabel": options.snoozeLabel,
+          ]
         )
-        let attributes = AlarmAttributes<ReminderAlarmMetadata>(
-          presentation: AlarmPresentation(alert: alert),
-          metadata: ReminderAlarmMetadata(),
-          tintColor: grey
-        )
-        let configuration = AlarmManager.AlarmConfiguration<ReminderAlarmMetadata>(
-          countdownDuration: Alarm.CountdownDuration(preAlert: nil, postAlert: options.snoozeMinutes * 60),
-          schedule: .fixed(Date(timeIntervalSince1970: options.fireDate / 1000)),
-          attributes: attributes
-        )
-        _ = try await manager.schedule(id: id, configuration: configuration)
-        var records = Self.readRecords()
-        records[id.uuidString] = [
-          "reminderId": options.reminderId,
-          "remindAt": options.remindAt,
-          "title": options.title,
-          "fireDate": options.fireDate,
-        ]
-        Self.writeRecords(records)
         return id.uuidString
       }
       #endif
@@ -142,6 +123,16 @@ public class KsetariaAlarmsModule: Module {
       Self.forget(id)
     }
 
+    /** After a lock-screen Snooze: the record now follows the reminder's new Remind at. */
+    Function("retag") { (id: String, remindAt: String) in
+      var records = Self.readRecords()
+      guard var record = records[id] else { return }
+      record["remindAt"] = remindAt
+      record.removeValue(forKey: "snoozed")
+      records[id] = record
+      Self.writeRecords(records)
+    }
+
     /** The reminders' alarms: their records with the alarm's state, or "gone". */
     Function("list") { () -> [[String: Any]] in
       return Self.list()
@@ -167,17 +158,80 @@ public class KsetariaAlarmsModule: Module {
     }
   }
 
+  // --- Alarms ----------------------------------------------------------------
+
+  #if canImport(AlarmKit)
+  /** Schedules the alarm a record describes, at its fireDate, and keeps the record. */
+  @available(iOS 26.0, *)
+  static func scheduleAlarm(id: UUID, record: [String: Any]) async throws {
+    let title = record["title"] as? String ?? ""
+    let closeLabel = record["closeLabel"] as? String ?? "Close"
+    let snoozeLabel = record["snoozeLabel"] as? String ?? "Snooze"
+    let fireDate = record["fireDate"] as? Double ?? 0
+    let grey = Color(red: 0.392, green: 0.455, blue: 0.545)
+    let alert = AlarmPresentation.Alert(
+      title: LocalizedStringResource(String.LocalizationValue(title)),
+      stopButton: AlarmButton(
+        text: LocalizedStringResource(String.LocalizationValue(closeLabel)),
+        textColor: .white,
+        systemImageName: "xmark"
+      ),
+      secondaryButton: AlarmButton(
+        text: LocalizedStringResource(String.LocalizationValue(snoozeLabel)),
+        textColor: .white,
+        systemImageName: "zzz"
+      ),
+      secondaryButtonBehavior: .custom
+    )
+    let attributes = AlarmAttributes<ReminderAlarmMetadata>(
+      presentation: AlarmPresentation(alert: alert),
+      metadata: ReminderAlarmMetadata(),
+      tintColor: grey
+    )
+    let configuration = AlarmManager.AlarmConfiguration<ReminderAlarmMetadata>(
+      schedule: .fixed(Date(timeIntervalSince1970: fireDate / 1000)),
+      attributes: attributes,
+      secondaryIntent: SnoozeReminderAlarm(alarmId: id.uuidString)
+    )
+    _ = try await AlarmManager.shared.schedule(id: id, configuration: configuration)
+    var records = readRecords()
+    records[id.uuidString] = record
+    writeRecords(records)
+  }
+
+  /**
+   * Snooze from the lock screen: stops this alarm and sets a new one 10 minutes
+   * after the reminder's time (stepping on by 10 while that is past). The old
+   * record goes, so the app doesn't take its end for a Close.
+   */
+  @available(iOS 26.0, *)
+  static func snooze(_ id: String) async throws {
+    guard let uuid = UUID(uuidString: id) else { return }
+    try? AlarmManager.shared.stop(id: uuid)
+    try? AlarmManager.shared.cancel(id: uuid)
+    guard var record = readRecords()[id] else { return }
+    forget(id)
+    let step = max(1, record["snoozeMinutes"] as? Double ?? 10) * 60_000
+    let now = Date().timeIntervalSince1970 * 1000
+    var next = (record["fireDate"] as? Double ?? now) + step
+    while next <= now { next += step }
+    record["fireDate"] = next
+    record["snoozed"] = true
+    try await scheduleAlarm(id: UUID(), record: record)
+  }
+  #endif
+
   // --- Records ---------------------------------------------------------------
 
-  private static func readRecords() -> [String: [String: Any]] {
+  static func readRecords() -> [String: [String: Any]] {
     (UserDefaults.standard.dictionary(forKey: storeKey) as? [String: [String: Any]]) ?? [:]
   }
 
-  private static func writeRecords(_ records: [String: [String: Any]]) {
+  static func writeRecords(_ records: [String: [String: Any]]) {
     UserDefaults.standard.set(records, forKey: storeKey)
   }
 
-  private static func forget(_ id: String) {
+  static func forget(_ id: String) {
     var records = readRecords()
     records.removeValue(forKey: id)
     writeRecords(records)
@@ -223,3 +277,26 @@ public class KsetariaAlarmsModule: Module {
   }
   #endif
 }
+
+#if canImport(AlarmKit)
+/** A ringing reminder's Snooze button (see KsetariaAlarmsModule.snooze). */
+@available(iOS 26.0, *)
+struct SnoozeReminderAlarm: LiveActivityIntent {
+  static var title: LocalizedStringResource = "Snooze Reminder"
+  static var isDiscoverable = false
+
+  @Parameter(title: "Alarm")
+  var alarmId: String
+
+  init() {}
+
+  init(alarmId: String) {
+    self.alarmId = alarmId
+  }
+
+  func perform() async throws -> some IntentResult {
+    try await KsetariaAlarmsModule.snooze(alarmId)
+    return .result()
+  }
+}
+#endif

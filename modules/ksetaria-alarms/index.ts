@@ -19,6 +19,13 @@ export type ReminderAlarmRecord = {
   fireDate: number;
   /** "gone": no longer with the system (closed, or taken away). */
   state: AlarmState;
+  /**
+   * Snoozed on the lock screen: it now rings at fireDate, and the reminder's
+   * Remind at is still to be moved there (then `retag`).
+   */
+  snoozed?: boolean;
+  /** Set on alarms made since Snooze follows Remind at; older ones lack it. */
+  snoozeMinutes?: number;
 };
 
 export type ScheduleAlarmOptions = {
@@ -39,6 +46,7 @@ type NativeModule = {
   cancel(id: string): void;
   stop(id: string): void;
   forget(id: string): void;
+  retag(id: string, remindAt: string): void;
   list(): ReminderAlarmRecord[];
   addListener(
     event: 'onAlarmsChange',
@@ -60,6 +68,7 @@ export const ReminderAlarms = {
   cancel: (id: string) => native?.cancel(id),
   stop: (id: string) => native?.stop(id),
   forget: (id: string) => native?.forget(id),
+  retag: (id: string, remindAt: string) => native?.retag(id, remindAt),
   list: (): ReminderAlarmRecord[] => native?.list() ?? [],
   addChangeListener: (listener: (alarms: ReminderAlarmRecord[]) => void) =>
     native?.addListener('onAlarmsChange', (event) => listener(event.alarms)) ?? null,

@@ -7,10 +7,11 @@ import {
   type NativeSyntheticEvent,
   type SectionList,
 } from 'react-native';
-import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import { usePanGesture } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { SwipeActions, type SwipeAction } from '@/components/app/SwipeActions';
 import { DailyLogRow } from '@/components/dailyLogs/DailyLogRow';
 import type { DailyLog } from '@/lib/types';
 import { useThemedStyles } from '@/lib/themeContext';
@@ -237,11 +238,18 @@ export function DraggableDailyLogRow({
   index,
   drag,
   onPress,
+  swipe,
 }: {
   log: DailyLog;
   index: number;
   drag: DailyLogDateDrag;
   onPress?: () => void;
+  /** Its swipe-left actions (Edit, Duplicate, Delete); none for deleted logs. */
+  swipe?: {
+    actions: SwipeAction[];
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+  };
 }) {
   const { startY, fingerY, move, end } = drag;
   const lift = (y: number) => drag.start(log, y);
@@ -266,17 +274,28 @@ export function DraggableDailyLogRow({
   });
 
   const isDragging = drag.draggingId === log.id;
+  const isOpen = swipe?.open ?? false;
   return (
-    <GestureDetector gesture={gesture}>
-      <View ref={drag.registerRow(log)}>
+    <View ref={drag.registerRow(log)}>
+      <SwipeActions
+        actions={swipe?.actions ?? []}
+        open={isOpen}
+        onOpenChange={swipe?.onOpenChange ?? (() => {})}
+        enabled={swipe != null && !drag.dragging}
+        competeWith={gesture}>
         <DailyLogRow
           log={log}
           index={index}
           appearance={isDragging ? 'dragging' : drag.dropDate === log.date ? 'target' : undefined}
-          onPress={onPress && (() => !drag.isDragPress() && onPress())}
+          onPress={
+            // A tap on an open row only closes it, as in Notes.
+            isOpen
+              ? () => swipe?.onOpenChange(false)
+              : onPress && (() => !drag.isDragPress() && onPress())
+          }
         />
-      </View>
-    </GestureDetector>
+      </SwipeActions>
+    </View>
   );
 }
 

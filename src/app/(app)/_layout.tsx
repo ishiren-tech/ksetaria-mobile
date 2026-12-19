@@ -5,8 +5,9 @@ import { useTheme as useAppTheme } from '@/lib/themeContext';
 
 /**
  * The signed-in pages, inside the shared shell (background, drawer, cards).
- * The screens are see-through over the aurora and swap with a quick fade,
- * as the web swaps pages in place.
+ * The screens are see-through over the shell's background and swap in place,
+ * as the web swaps pages; each page fades its own content in (AppPage), so
+ * two see-through pages never cross-fade over each other.
  */
 export default function AppLayout() {
   return (
@@ -28,8 +29,7 @@ function Pages() {
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: 'transparent' },
-          animation: 'fade',
-          animationDuration: 200,
+          animation: 'none',
           // The native stack sets the status bar per screen.
           statusBarStyle: palette.statusBar,
         }}

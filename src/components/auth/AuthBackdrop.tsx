@@ -24,7 +24,7 @@ import { SkyBackdrop } from './SkyBackdrop';
  * (styles/sky-gate-background.css .is-zooming / .is-diving): the scene draws
  * a little closer while the credentials are checked, then rushes into the
  * ring, the frost lifting so the dive is into the clear portal, and PortalFlash
- * whites the screen out as the app takes over.
+ * fades the screen to black as the app takes over.
  */
 
 /**
@@ -111,8 +111,8 @@ export function AuthBackdrop({ frosted }: { frosted: boolean }) {
 }
 
 /**
- * The light the dive ends in, over everything on the auth screens. It comes in
- * over the last 80% of the dive and stays, so the app takes over from white.
+ * The dark the dive ends in, over everything on the auth screens. It comes in
+ * over the last 80% of the dive and stays, so the app takes over from black.
  */
 export function PortalFlash() {
   const { portal } = useJourney();
@@ -136,8 +136,5 @@ export function PortalFlash() {
 const styles = StyleSheet.create({
   scene: { transformOrigin: RING_ORIGIN },
   wash: { backgroundColor: FROST_WASH },
-  flash: {
-    experimental_backgroundImage:
-      'radial-gradient(circle at 50% 40%, #ffffff 0%, #f3f8ff 60%, #e3eeff 100%)',
-  },
+  flash: { backgroundColor: '#000000' },
 });

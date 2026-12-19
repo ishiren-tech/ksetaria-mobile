@@ -1,5 +1,5 @@
 import { BlurView } from 'expo-blur';
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
   Modal,
   Pressable,
@@ -13,19 +13,15 @@ import {
 import Animated, { FadeIn, css, useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { PrimaryButton, SecondaryButton } from '@/components/auth/AuthUi';
 import { Icon, Text } from '@/components/ui';
-import {
-  AVATAR_CATALOG,
-  AVATAR_CREATOR_COPY,
-  AVATAR_CREATOR_OPEN_DELAY_MS,
-} from '@/lib/avatar/catalog';
+import { AVATAR_CATALOG, AVATAR_CREATOR_COPY } from '@/lib/avatar/catalog';
 import {
   clearPart,
   createDefaultAvatar,
   getPalette,
   getPart,
   getSelectedIds,
-  hasAvatar,
   isOptionSelected,
   isPartFull,
   normalizeAvatar,
@@ -35,52 +31,27 @@ import {
   type Avatar,
   type AvatarStage,
 } from '@/lib/avatar/model';
-import { useProfile, useSaveAvatar } from '@/lib/queries';
 import { fonts } from '@/theme';
 
-import { AvatarFigure, preloadAvatarSprites } from './AvatarFigure';
+import { AvatarFigure } from './AvatarFigure';
 import { AC, CardCorners, PreviewHalo, StageIcon, StarDivider, TitleLeaf } from './AvatarOrnaments';
 
 /*
  * The avatar creator, after ksetaria-web's AvatarCreator and the avatar
  * engine's AvatarEditor at phone width (avatar-creator.css max-width 600px).
- * It opens once, a moment after sign-in, for someone with no avatar yet, and
- * saves to their profile. A card over the app: the title, a tab per stage, the
- * avatar turning in its halo, the stage's choices (cards that scroll sideways,
- * then colours), and Back / Next with the steps between them. Save on the last
- * stage asks first.
+ * The welcome (WelcomeMessageGate) opens it for someone with no avatar yet,
+ * after the Administrator's greeting, and it saves to their profile. It fills the screen: the title, a tab per stage, the
+ * avatar turning in its halo, the stage's choices (rows of cards, then of
+ * colours, each between its own back and next arrows), and Back / Next with
+ * the steps between them at the foot. Save on the last stage asks first.
  */
 
 const CATALOG = AVATAR_CATALOG;
+/** The smallest the avatar preview gets, on a short screen. */
+const PREVIEW_MIN = 120;
+/** The preview's share of the screen's height. */
+const PREVIEW_SHARE = 0.2;
 const COPY = AVATAR_CREATOR_COPY;
-
-/** Opens the creator for a signed-in user whose profile has no avatar. */
-export function AvatarCreatorGate() {
-  const profileQuery = useProfile();
-  const save = useSaveAvatar();
-  const [open, setOpen] = useState(false);
-  // The session's copy can be older than an avatar saved on another device,
-  // so only a fresh answer from the API decides.
-  const needsAvatar = profileQuery.isFetchedAfterMount && !hasAvatar(profileQuery.data?.avatar);
-
-  useEffect(() => {
-    if (!needsAvatar) return;
-    // The editor shows nothing until its sprites are in, so loading starts now.
-    void preloadAvatarSprites(createDefaultAvatar(CATALOG));
-    const timer = setTimeout(() => setOpen(true), AVATAR_CREATOR_OPEN_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [needsAvatar]);
-
-  return (
-    <AvatarCreator
-      visible={open && needsAvatar}
-      onSave={async (avatar) => {
-        await save.mutateAsync(avatar);
-        setOpen(false);
-      }}
-    />
-  );
-}
 
 export function AvatarCreator({
   visible,
@@ -137,7 +108,7 @@ function CreatorCard({
   initialAvatar?: unknown;
   onSave: (avatar: Avatar) => Promise<void>;
 }) {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
   const [avatar, setAvatar] = useState<Avatar>(() =>
     initialAvatar ? normalizeAvatar(CATALOG, initialAvatar) : createDefaultAvatar(CATALOG)
@@ -153,10 +124,12 @@ function CreatorCard({
   const isFirst = stageIndex === 0;
   const isLast = stageIndex === stages.length - 1;
 
-  const cardWidth = Math.min(width - 24, 560);
+  // The whole screen is the creator; its content keeps to a readable width.
   const padding = 20;
-  const inner = cardWidth - padding * 2;
-  const previewSize = Math.min(inner, 240);
+  const inner = Math.min(width, 560) - padding * 2;
+  // One size on every stage, small enough that the busiest (three rows) still
+  // fits on screen with the buttons.
+  const previewSize = Math.max(PREVIEW_MIN, Math.min(inner, 240, height * PREVIEW_SHARE));
 
   const change = (update: (current: Avatar) => Avatar) => setAvatar((current) => update(current));
 
@@ -178,250 +151,311 @@ function CreatorCard({
   }
 
   return (
-    <View style={styles.scene}>
-      <BlurView style={StyleSheet.absoluteFill} intensity={14} tint="dark" />
-      <View style={[StyleSheet.absoluteFill, styles.backdrop]} />
+    <Animated.View
+      entering={reduceMotion ? undefined : FadeIn.duration(450)}
+      style={styles.scene}
+      accessibilityViewIsModal
+      accessibilityLabel={COPY.title}>
+      {/* Frosted glass over the app, as the profile page. */}
+      <BlurView style={StyleSheet.absoluteFill} intensity={40} tint="dark" />
+      <View style={[StyleSheet.absoluteFill, styles.frost]} pointerEvents="none" />
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-        <ScrollView
-          ref={scrollRef}
-          contentContainerStyle={styles.scroll}
-          showsVerticalScrollIndicator={false}
-          scrollEnabled={!confirming}>
-          <Animated.View
-            entering={reduceMotion ? undefined : FadeIn.duration(450)}
-            style={[styles.card, { width: cardWidth, padding }]}
-            accessibilityViewIsModal
-            accessibilityLabel={COPY.title}>
-            <BlurView style={StyleSheet.absoluteFill} intensity={40} tint="dark" />
-            <View style={[StyleSheet.absoluteFill, styles.cardGlass]} />
-            <CardCorners size={44} />
-
-            {/* The title, between its leaves, then the star divider. */}
-            <View style={styles.header} pointerEvents={confirming ? 'none' : 'auto'}>
-              <View style={styles.titleRow}>
-                <TitleLeaf size={18} flip />
-                <Text style={styles.title} accessibilityRole="header">
-                  {COPY.title}
-                </Text>
-                <TitleLeaf size={18} />
+        <View style={styles.safe}>
+          <CardCorners size={44} />
+          <ScrollView
+            ref={scrollRef}
+            contentContainerStyle={[styles.scroll, { paddingHorizontal: padding }]}
+            showsVerticalScrollIndicator={false}
+            scrollEnabled={!confirming}>
+            <View style={[styles.card, { width: inner }]}>
+              {/* The title, between its leaves, then the star divider. */}
+              <View style={styles.header} pointerEvents={confirming ? 'none' : 'auto'}>
+                <View style={styles.titleRow}>
+                  <TitleLeaf size={18} flip />
+                  <Text style={styles.title} accessibilityRole="header">
+                    {COPY.title}
+                  </Text>
+                  <TitleLeaf size={18} />
+                </View>
+                <Text style={styles.intro}>{COPY.intro}</Text>
+                <StarDivider width={Math.min(inner, 272)} />
               </View>
-              <Text style={styles.intro}>{COPY.intro}</Text>
-              <StarDivider width={Math.min(inner, 272)} />
-            </View>
 
-            {/* A tab per stage: icons only at this width. */}
-            <View style={styles.tabs} accessibilityRole="tablist">
-              {stages.map((item, index) => {
-                const current = index === stageIndex;
-                return (
-                  <Pressable
-                    key={item.id}
-                    onPress={() => goTo(index)}
-                    disabled={saving || confirming}
-                    accessibilityRole="tab"
-                    accessibilityLabel={item.label}
-                    accessibilityState={{ selected: current }}
-                    style={[styles.tab, current && styles.tabCurrent]}>
-                    <StageIcon
-                      stageId={item.id}
-                      size={18.4}
-                      color={current ? AC.accentText : AC.text}
-                    />
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            {/* The avatar, turning in its halo. */}
-            <View style={[styles.showcase, { width: previewSize, height: previewSize }]}>
-              <PreviewHalo size={previewSize} />
-              <AvatarFigure
-                avatar={avatar}
-                size={{ width: previewSize, height: previewSize }}
-                animated
-                loader
-                loaderColor={AC.text}
-                accessibilityLabel="Your avatar"
-              />
-            </View>
-
-            {/* The stage's choices. */}
-            <Animated.View
-              key={stage.id}
-              entering={reduceMotion ? undefined : FadeIn.duration(250)}
-              style={styles.stage}>
-              {stagePartIds(stage).map((partId) => (
-                <View key={partId} style={styles.section}>
-                  <Text style={styles.sectionHeading} accessibilityRole="header">
-                    {getPart(CATALOG, partId)?.label}
-                  </Text>
-                  <StageOptions
-                    partId={partId}
-                    avatar={avatar}
-                    onChange={change}
-                    framing={stage.thumbnailFraming ?? CATALOG.editor.thumbnailFraming}
-                    compact={stagePartIds(stage).length > 1}
-                    width={inner}
-                  />
-                </View>
-              ))}
-              {stageColorKeys(stage).map((colorKey) => (
-                <View key={colorKey} style={styles.section}>
-                  <Text style={styles.sectionHeading} accessibilityRole="header">
-                    {CATALOG.colors[colorKey].label}
-                  </Text>
-                  <StageColors colorKey={colorKey} avatar={avatar} onChange={change} />
-                </View>
-              ))}
-            </Animated.View>
-
-            {/* The steps, then Back and Next (Save on the last). */}
-            <View style={styles.footer}>
-              <View
-                style={styles.progress}
-                accessibilityLabel={`Step ${stageIndex + 1} of ${stages.length}`}>
+              {/* A tab per stage: icons only at this width. */}
+              <View style={styles.tabs} accessibilityRole="tablist">
                 {stages.map((item, index) => {
                   const current = index === stageIndex;
-                  const lit = index <= stageIndex;
                   return (
-                    <View key={item.id} style={styles.progressStep}>
-                      {index > 0 ? <View style={[styles.progressLine, lit && styles.lit]} /> : null}
-                      <View
-                        style={[
-                          styles.progressDot,
-                          lit && styles.progressDotLit,
-                          current && styles.progressDotCurrent,
-                        ]}>
-                        {current && !reduceMotion
-                          ? PROGRESS_SPARKS.map((item) => (
-                              <Animated.View
-                                key={item.angle}
-                                style={[
-                                  styles.spark,
-                                  {
-                                    animationName: item.keyframes,
-                                    animationDuration: '1.8s',
-                                    animationDelay: `${item.delay}s`,
-                                    animationIterationCount: 'infinite',
-                                    animationTimingFunction: 'ease-out',
-                                  },
-                                ]}
-                              />
-                            ))
-                          : null}
-                      </View>
-                    </View>
+                    <Pressable
+                      key={item.id}
+                      onPress={() => goTo(index)}
+                      disabled={saving || confirming}
+                      accessibilityRole="tab"
+                      accessibilityLabel={item.label}
+                      accessibilityState={{ selected: current }}
+                      style={[styles.tab, current && styles.tabCurrent]}>
+                      <StageIcon
+                        stageId={item.id}
+                        size={18.4}
+                        color={current ? AC.accentText : AC.text}
+                      />
+                    </Pressable>
                   );
                 })}
               </View>
-              <View style={styles.navRow}>
-                <NavButton
-                  label={COPY.back}
-                  tone="back"
-                  disabled={isFirst || saving}
-                  onPress={() => goTo(stageIndex - 1)}
-                />
-                <NavButton
-                  label={isLast ? COPY.save : COPY.next}
-                  tone="next"
-                  disabled={saving}
-                  onPress={() => {
-                    if (isLast) {
-                      setError('');
-                      setConfirming(true);
-                    } else {
-                      goTo(stageIndex + 1);
-                    }
-                  }}
+
+              {/* The avatar, turning in its halo: the same place and size on every stage. */}
+              <View style={[styles.showcase, { width: previewSize, height: previewSize }]}>
+                <PreviewHalo size={previewSize} />
+                <AvatarFigure
+                  avatar={avatar}
+                  size={{ width: previewSize, height: previewSize }}
+                  animated
+                  loader
+                  loaderColor={AC.text}
+                  accessibilityLabel="Your avatar"
                 />
               </View>
-            </View>
 
-            {/* The check before saving, over the card. */}
-            {confirming ? (
+              {/* The stage's choices. */}
               <Animated.View
-                entering={FadeIn.duration(200)}
-                style={[StyleSheet.absoluteFill, styles.confirmScene]}>
-                <View style={styles.confirm} accessibilityViewIsModal accessibilityRole="alert">
-                  <View style={styles.confirmPortrait}>
-                    <AvatarFigure
+                key={stage.id}
+                entering={reduceMotion ? undefined : FadeIn.duration(250)}
+                style={styles.stage}>
+                {stagePartIds(stage).map((partId) => (
+                  <View key={partId} style={styles.section}>
+                    <Text style={styles.sectionHeading} accessibilityRole="header">
+                      {getPart(CATALOG, partId)?.label}
+                    </Text>
+                    <StageOptions
+                      partId={partId}
                       avatar={avatar}
-                      size={{ width: 114, height: 114 }}
-                      framing="portrait"
-                      loader
+                      onChange={change}
+                      framing={stage.thumbnailFraming ?? CATALOG.editor.thumbnailFraming}
+                      compact={stagePartIds(stage).length > 1}
+                      width={inner}
                     />
                   </View>
-                  <Text style={styles.confirmTitle} accessibilityRole="header">
-                    {COPY.confirmTitle}
-                  </Text>
-                  <Text style={styles.confirmText}>{COPY.confirmText}</Text>
-                  {error ? (
-                    <Text style={styles.confirmError} accessibilityRole="alert">
-                      {error}
+                ))}
+                {stageColorKeys(stage).map((colorKey) => (
+                  <View key={colorKey} style={styles.section}>
+                    <Text style={styles.sectionHeading} accessibilityRole="header">
+                      {CATALOG.colors[colorKey].label}
                     </Text>
-                  ) : null}
-                  <View style={styles.confirmActions}>
-                    <NavButton
-                      label={COPY.confirmBack}
-                      tone="back"
+                    <StageColors
+                      colorKey={colorKey}
+                      avatar={avatar}
+                      onChange={change}
+                      width={inner}
+                    />
+                  </View>
+                ))}
+              </Animated.View>
+
+              {/* The steps, then Back and Next (Save on the last), at the foot of the screen. */}
+              <View style={styles.grow} />
+              <View style={styles.footer}>
+                <View
+                  style={styles.progress}
+                  accessibilityLabel={`Step ${stageIndex + 1} of ${stages.length}`}>
+                  {stages.map((item, index) => {
+                    const current = index === stageIndex;
+                    const lit = index <= stageIndex;
+                    return (
+                      <View key={item.id} style={styles.progressStep}>
+                        {index > 0 ? (
+                          <View style={[styles.progressLine, lit && styles.lit]} />
+                        ) : null}
+                        <View
+                          style={[
+                            styles.progressDot,
+                            lit && styles.progressDotLit,
+                            current && styles.progressDotCurrent,
+                          ]}>
+                          {current && !reduceMotion
+                            ? PROGRESS_SPARKS.map((item) => (
+                                <Animated.View
+                                  key={item.angle}
+                                  style={[
+                                    styles.spark,
+                                    {
+                                      animationName: item.keyframes,
+                                      animationDuration: '1.8s',
+                                      animationDelay: `${item.delay}s`,
+                                      animationIterationCount: 'infinite',
+                                      animationTimingFunction: 'ease-out',
+                                    },
+                                  ]}
+                                />
+                              ))
+                            : null}
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+                <View style={styles.navRow}>
+                  <View style={styles.navCell}>
+                    <SecondaryButton
+                      label={COPY.back}
+                      disabled={isFirst || saving}
+                      onPress={() => goTo(stageIndex - 1)}
+                    />
+                  </View>
+                  <View style={styles.navCell}>
+                    <PrimaryButton
+                      label={isLast ? COPY.save : COPY.next}
                       disabled={saving}
                       onPress={() => {
-                        setConfirming(false);
-                        setError('');
+                        if (isLast) {
+                          setError('');
+                          setConfirming(true);
+                        } else {
+                          goTo(stageIndex + 1);
+                        }
                       }}
-                    />
-                    <NavButton
-                      label={saving ? COPY.saving : COPY.confirmSave}
-                      tone="next"
-                      disabled={saving}
-                      onPress={() => void save()}
                     />
                   </View>
                 </View>
-              </Animated.View>
-            ) : null}
-          </Animated.View>
-        </ScrollView>
+              </View>
+
+              {/* The check before saving, over the card. */}
+              {confirming ? (
+                <Animated.View
+                  entering={FadeIn.duration(200)}
+                  style={[StyleSheet.absoluteFill, styles.confirmScene]}>
+                  <View style={styles.confirm} accessibilityViewIsModal accessibilityRole="alert">
+                    <View style={styles.confirmPortrait}>
+                      <AvatarFigure
+                        avatar={avatar}
+                        size={{ width: 114, height: 114 }}
+                        framing="portrait"
+                        loader
+                      />
+                    </View>
+                    <Text style={styles.confirmTitle} accessibilityRole="header">
+                      {COPY.confirmTitle}
+                    </Text>
+                    <Text style={styles.confirmText}>{COPY.confirmText}</Text>
+                    {error ? (
+                      <Text style={styles.confirmError} accessibilityRole="alert">
+                        {error}
+                      </Text>
+                    ) : null}
+                    <View style={styles.confirmActions}>
+                      <View style={styles.navCell}>
+                        <SecondaryButton
+                          label={COPY.confirmBack}
+                          disabled={saving}
+                          onPress={() => {
+                            setConfirming(false);
+                            setError('');
+                          }}
+                        />
+                      </View>
+                      <View style={styles.navCell}>
+                        <PrimaryButton
+                          label={saving ? COPY.saving : COPY.confirmSave}
+                          disabled={saving}
+                          onPress={() => void save()}
+                        />
+                      </View>
+                    </View>
+                  </View>
+                </Animated.View>
+              ) : null}
+            </View>
+          </ScrollView>
+        </View>
       </SafeAreaView>
-    </View>
+    </Animated.View>
   );
 }
 
-function NavButton({
-  label,
-  tone,
-  disabled,
-  onPress,
-}: {
-  label: string;
-  tone: 'back' | 'next';
-  disabled?: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      style={({ pressed }) => [
-        styles.nav,
-        tone === 'back' ? styles.navBack : styles.navNext,
-        pressed && (tone === 'back' ? styles.navBackPressed : styles.navNextPressed),
-        disabled && styles.navDisabled,
-      ]}>
-      <Text style={styles.navText}>{label}</Text>
-    </Pressable>
-  );
-}
-
-// --- A part's options: cards in a row that scrolls sideways --------------------------------
+// --- A row of choices between two arrows ---------------------------------------------------
 
 const ARROW = 33.6;
 const ARROW_GAP = 4.8;
 const CARD_GAP = 12;
-/** Room past a card's corner for the tick on a chosen one. */
-const TICK_ROOM = 14;
+
+/**
+ * Choices in a row between a back and a next arrow, sized so exactly
+ * `perView` whole ones fill the gap: never a sliced one at the edge. The
+ * arrows page a viewful at a time, and a swipe snaps to whole items.
+ */
+function Carousel({
+  count,
+  perView,
+  aspect,
+  width,
+  initialIndex,
+  label,
+  renderItem,
+}: {
+  count: number;
+  perView: number;
+  /** Each item's width over its height. */
+  aspect: number;
+  width: number;
+  /** Opens on the viewful holding this item. */
+  initialIndex: number;
+  label: string;
+  renderItem: (index: number, size: { width: number; height: number }) => ReactNode;
+}) {
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const rowWidth = width - 2 * (ARROW + ARROW_GAP);
+  const itemWidth = (rowWidth - (perView - 1) * CARD_GAP) / perView;
+  const itemHeight = itemWidth / aspect;
+  const step = itemWidth + CARD_GAP;
+  // The last offset: the final viewful, flush with the row's right edge.
+  const maxOffset = Math.max(0, (count - perView) * step);
+
+  const [initialOffset] = useState(() =>
+    Math.min(maxOffset, Math.floor(Math.max(0, initialIndex) / perView) * perView * step)
+  );
+  // Where the row is scrolled to. Kept in a ref: the row re-renders only when
+  // an arrow turns on or off, not on every scroll event.
+  const offsetRef = useRef(initialOffset);
+  const [offset, setOffset] = useState(initialOffset);
+
+  const canPrev = offset > 1;
+  const canNext = offset < maxOffset - 1;
+  const page = (direction: number) => {
+    const target = Math.round(offsetRef.current / step) * step + direction * perView * step;
+    scroller.current?.scrollTo({ x: Math.min(maxOffset, Math.max(0, target)), animated: true });
+  };
+
+  const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const x = event.nativeEvent.contentOffset.x;
+    offsetRef.current = x;
+    if (x > 1 !== canPrev || x < maxOffset - 1 !== canNext) setOffset(x);
+  };
+
+  return (
+    <View style={styles.carousel}>
+      <CarouselArrow direction="prev" label={label} disabled={!canPrev} onPress={() => page(-1)} />
+      <ScrollView
+        ref={scroller}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        snapToInterval={step}
+        decelerationRate="fast"
+        contentOffset={{ x: initialOffset, y: 0 }}
+        onScroll={onScroll}
+        scrollEventThrottle={32}
+        style={{ width: rowWidth }}
+        // Room above for a pressed item's lift.
+        contentContainerStyle={{ gap: CARD_GAP, paddingTop: 3, paddingBottom: 3 }}>
+        {Array.from({ length: count }, (_, index) => (
+          <View key={index}>{renderItem(index, { width: itemWidth, height: itemHeight })}</View>
+        ))}
+      </ScrollView>
+      <CarouselArrow direction="next" label={label} disabled={!canNext} onPress={() => page(1)} />
+    </View>
+  );
+}
+
+// --- A part's options ----------------------------------------------------------------------
 
 function StageOptions({
   partId,
@@ -440,21 +474,11 @@ function StageOptions({
 }) {
   const part = getPart(CATALOG, partId)!;
   const full = isPartFull(CATALOG, avatar, partId);
-  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
-  // Where the row is scrolled to. Kept in a ref: the row re-renders only when
-  // an arrow turns on or off, not on every scroll event.
-  const offsetRef = useRef(0);
-  const [offset, setOffset] = useState(0);
-  const [contentWidth, setContentWidth] = useState(0);
 
   // Wide close-ups (the eyes) get fewer, wider cards; a stage with two rows
   // fits one more to each. At this width each row shows one fewer.
   const aspect = framingAspect(framing);
   const perView = (aspect > 1.6 ? 3 : 4) + (compact ? 1 : 0) - 1;
-  const rowWidth = width - 2 * (ARROW + ARROW_GAP);
-  const cardWidth = (rowWidth - (perView - 1) * CARD_GAP) / perView;
-  const cardHeight = cardWidth / aspect;
-  const step = cardWidth + CARD_GAP;
 
   const cards = useMemo(() => {
     const options = part.options.map((option) => ({
@@ -480,51 +504,18 @@ function StageOptions({
       : options;
   }, [part, avatar, partId]);
 
-  // Opening a stage shows its chosen card, even one far along the row.
-  const selectedIndex = cards.findIndex((card) => card.selected);
-  // Just far enough that its right edge, and the tick on its corner, are in view.
-  const [initialOffset] = useState(() =>
-    Math.max(0, selectedIndex * step + cardWidth + TICK_ROOM - rowWidth)
-  );
-
-  const canPrev = offset > 1;
-  const canNext = offset + rowWidth < contentWidth - 1;
-  const page = (direction: number) =>
-    scroller.current?.scrollTo({
-      x: Math.max(0, offsetRef.current + direction * rowWidth),
-      animated: true,
-    });
-
-  const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const x = event.nativeEvent.contentOffset.x;
-    offsetRef.current = x;
-    if (x > 1 !== canPrev || x + rowWidth < contentWidth - 1 !== canNext) setOffset(x);
-  };
-
   return (
-    <View style={styles.carousel}>
-      <CarouselArrow direction="prev" disabled={!canPrev} onPress={() => page(-1)} />
-      <ScrollView
-        ref={scroller}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        snapToInterval={step}
-        decelerationRate="fast"
-        contentOffset={{ x: initialOffset, y: 0 }}
-        onScroll={onScroll}
-        scrollEventThrottle={32}
-        onContentSizeChange={(contentW) => setContentWidth(contentW)}
-        style={{ width: rowWidth }}
-        // Room above and to the right for a chosen card's tick, which pokes out of its corner.
-        contentContainerStyle={{
-          gap: CARD_GAP,
-          paddingTop: TICK_ROOM,
-          paddingBottom: 6,
-          paddingRight: TICK_ROOM,
-        }}>
-        {cards.map((card) => (
+    <Carousel
+      count={cards.length}
+      perView={perView}
+      aspect={aspect}
+      width={width}
+      initialIndex={cards.findIndex((card) => card.selected)}
+      label={part.label}
+      renderItem={(index, size) => {
+        const card = cards[index];
+        return (
           <Pressable
-            key={card.id}
             onPress={() => onChange(card.choose)}
             disabled={full && !card.selected && !card.none}
             accessibilityRole="button"
@@ -532,17 +523,17 @@ function StageOptions({
             accessibilityState={{ selected: card.selected }}
             style={({ pressed }) => [
               styles.option,
-              { width: cardWidth, height: cardHeight },
+              size,
               card.selected && styles.optionSelected,
               pressed && styles.optionPressed,
             ]}>
             {card.none ? (
-              <Icon ios="nosign" android="block" size={cardWidth * 0.42} color={AC.select} />
+              <Icon ios="nosign" android="block" size={size.width * 0.42} color={AC.select} />
             ) : (
               <AvatarFigure
                 avatar={card.preview}
                 framing={framing}
-                size={{ width: cardWidth * 0.94 - 12, height: cardHeight * 0.94 - 12 }}
+                size={{ width: size.width * 0.94 - 12, height: size.height * 0.94 - 12 }}
                 loader
                 loaderColor={AC.optionLoader}
                 style={framing === 'head' ? styles.optionFigureHead : undefined}
@@ -550,19 +541,21 @@ function StageOptions({
             )}
             {card.selected ? <Check /> : null}
           </Pressable>
-        ))}
-      </ScrollView>
-      <CarouselArrow direction="next" disabled={!canNext} onPress={() => page(1)} />
-    </View>
+        );
+      }}
+    />
   );
 }
 
 function CarouselArrow({
   direction,
+  label,
   disabled,
   onPress,
 }: {
   direction: 'prev' | 'next';
+  /** What the row holds, for the arrow's spoken name. */
+  label: string;
   disabled: boolean;
   onPress: () => void;
 }) {
@@ -571,7 +564,7 @@ function CarouselArrow({
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel={direction === 'prev' ? 'Previous options' : 'More options'}
+      accessibilityLabel={`${direction === 'prev' ? 'Previous' : 'More'} ${label.toLowerCase()}`}
       style={[styles.arrow, disabled && styles.arrowDisabled]}>
       <Icon
         ios={direction === 'prev' ? 'chevron.left' : 'chevron.right'}
@@ -593,28 +586,42 @@ function Check() {
 
 // --- A colour's swatches -------------------------------------------------------------------
 
+/** Swatches a viewful at a time, between their own back and next arrows. */
+const SWATCHES_PER_VIEW = 5;
+const SWATCH_ASPECT = 1.15;
+
 function StageColors({
   colorKey,
   avatar,
   onChange,
+  width,
 }: {
   colorKey: string;
   avatar: Avatar;
   onChange: (update: (current: Avatar) => Avatar) => void;
+  width: number;
 }) {
+  const palette = getPalette(CATALOG, colorKey);
   return (
-    <View style={styles.swatches}>
-      {getPalette(CATALOG, colorKey).map((entry) => {
+    <Carousel
+      count={palette.length}
+      perView={SWATCHES_PER_VIEW}
+      aspect={SWATCH_ASPECT}
+      width={width}
+      initialIndex={palette.findIndex((entry) => avatar.colors[colorKey] === entry.value)}
+      label={CATALOG.colors[colorKey].label}
+      renderItem={(index, size) => {
+        const entry = palette[index];
         const selected = avatar.colors[colorKey] === entry.value;
         return (
           <Pressable
-            key={entry.value}
             onPress={() => onChange((current) => setColor(current, colorKey, entry.value))}
             accessibilityRole="button"
             accessibilityLabel={entry.label}
             accessibilityState={{ selected }}
             style={({ pressed }) => [
               styles.swatch,
+              size,
               { backgroundColor: entry.value },
               selected && styles.optionSelected,
               pressed && styles.optionPressed,
@@ -622,25 +629,24 @@ function StageColors({
             {selected ? <Check /> : null}
           </Pressable>
         );
-      })}
-    </View>
+      }}
+    />
   );
 }
 
 const styles = StyleSheet.create({
   scene: { flex: 1 },
-  backdrop: { backgroundColor: 'rgba(3, 7, 18, 0.55)' },
-  safe: { flex: 1 },
-  scroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 12 },
-  card: {
-    gap: 16,
-    borderRadius: 28,
-    borderWidth: 2,
-    borderColor: AC.cardBorder,
-    overflow: 'hidden',
-    boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 30px 80px rgba(0, 0, 0, 0.45)',
+  // The profile page's dark frost (FullPage), so white text holds in either theme.
+  frost: {
+    experimental_backgroundImage:
+      'linear-gradient(180deg, rgba(30, 33, 48, 0.55) 0%, rgba(18, 20, 30, 0.62) 55%, rgba(10, 11, 18, 0.72) 100%)',
   },
-  cardGlass: { backgroundColor: AC.cardBg },
+  safe: { flex: 1 },
+  scroll: { flexGrow: 1, alignItems: 'center', paddingTop: 20, paddingBottom: 12 },
+  card: { flexGrow: 1, gap: 16 },
+  showcase: { alignSelf: 'center' },
+  // The spare height on a stage with fewer rows, above the buttons.
+  grow: { flexGrow: 1 },
 
   header: { alignItems: 'center' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -667,8 +673,6 @@ const styles = StyleSheet.create({
     backgroundColor: AC.pillBg,
   },
   tabCurrent: { borderColor: AC.accent, backgroundColor: AC.accent },
-
-  showcase: { alignSelf: 'center', marginVertical: 8 },
 
   stage: { gap: 13.6 },
   section: { gap: 4 },
@@ -697,24 +701,22 @@ const styles = StyleSheet.create({
   optionFigureHead: { position: 'absolute', bottom: 0 },
   optionSelected: { borderColor: AC.select },
   optionPressed: { transform: [{ translateY: -2 }] },
+  // Inside the chosen item's corner, so nothing pokes out of the row.
   check: {
     position: 'absolute',
-    top: -12,
-    right: -12,
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    borderWidth: 3,
+    top: -3,
+    right: -3,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2.5,
     borderColor: AC.cardBgSolid,
     backgroundColor: AC.select,
     alignItems: 'center',
     justifyContent: 'center',
   },
 
-  swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 9.6, paddingTop: 10 },
   swatch: {
-    width: 46.4,
-    height: 46.4 / 1.15,
     borderRadius: 12,
     borderWidth: 6,
     borderColor: 'transparent',
@@ -750,21 +752,9 @@ const styles = StyleSheet.create({
     opacity: 0,
   },
   navRow: { flexDirection: 'row', gap: 16 },
-  nav: {
-    flex: 1,
-    minHeight: 44,
-    paddingHorizontal: 17.6,
-    borderRadius: 10,
-    borderWidth: 3,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  navBack: { borderColor: AC.backBorder, backgroundColor: AC.pillBg },
-  navBackPressed: { backgroundColor: '#4c5360' },
-  navNext: { borderColor: AC.accent, backgroundColor: AC.accent },
-  navNextPressed: { borderColor: AC.accentPressed, backgroundColor: AC.accentPressed },
-  navDisabled: { opacity: 0.45 },
-  navText: { fontFamily: fonts.semibold, fontSize: 14.7, color: AC.accentText },
+  // The Sign In pair (AuthUi), half the row each: the cell has no padding or
+  // border of its own to count against its share.
+  navCell: { flex: 1 },
 
   confirmScene: {
     alignItems: 'center',

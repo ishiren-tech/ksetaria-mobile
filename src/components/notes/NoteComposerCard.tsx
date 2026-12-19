@@ -3,9 +3,9 @@ import { Modal, Pressable, StyleSheet, View } from 'react-native';
 
 import {
   CardTextInput,
-  FormField,
   GlassCardFooter,
   GlassCardFrame,
+  GlassFormPage,
   confirmDelete,
   glassColors,
 } from '@/components/app/GlassCard';
@@ -59,7 +59,7 @@ export function NoteComposerCard(props: Props) {
   if (mode === 'view' && !note) return null;
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      {mode === 'view' && note ? <ViewCard {...props} note={note} /> : <FormCard {...props} />}
+      {mode === 'view' && note ? <ViewCard {...props} note={note} /> : <FormPage {...props} />}
     </Modal>
   );
 }
@@ -98,7 +98,7 @@ function ViewCard({ note, onClose, onEdit, onToggleCheck, onDelete }: Props & { 
   );
 }
 
-function FormCard({ mode, note, onClose, onSubmit, onDelete }: Props) {
+function FormPage({ mode, note, onClose, onSubmit, onDelete }: Props) {
   const styles = useThemedStyles(makeStyles);
   const isEdit = mode === 'edit';
   // No colour is picked for a new note: saving without one gives it a random colour.
@@ -140,11 +140,13 @@ function FormCard({ mode, note, onClose, onSubmit, onDelete }: Props) {
   }
 
   return (
-    <GlassCardFrame
-      title={isEdit ? 'Edit Note' : 'Add Note'}
-      leading={NO_HEADING}
+    // The note box takes the room left over, so the toolbar, the colours and
+    // the buttons stay in view with the keyboard up.
+    <GlassFormPage
+      label={isEdit ? 'Edit Note' : 'Add Note'}
       onClose={onClose}
       error={error}
+      fill
       footer={
         <GlassCardFooter
           submitLabel={isEdit ? 'Save Note' : 'Add Note'}
@@ -154,24 +156,27 @@ function FormCard({ mode, note, onClose, onSubmit, onDelete }: Props) {
           disabled={saving}
         />
       }>
-      <FormField label="Title">
+      <View style={styles.formField}>
+        <Text style={styles.formLabel}>Title</Text>
         <CardTextInput
           value={values.title}
           onChangeText={(text) => update('title', text)}
+          placeholder="What do you want to take note about?"
           maxLength={NOTE_TITLE_MAX_LENGTH}
           editable={!saving}
           autoComplete="off"
         />
-      </FormField>
+      </View>
 
-      <FormField label="Note">
-        <View>
+      <View style={[styles.formField, styles.flex]}>
+        <Text style={styles.formLabel}>Note</Text>
+        <View style={styles.flex}>
           <NoteEditor
             ref={editor}
             value={values.body}
             onChange={(text) => update('body', text)}
             onFormatState={setFormatState}
-            placeholder="Note"
+            placeholder="Any details?"
             editable={!saving}
             fontSize={15}
             lineHeight={21}
@@ -184,7 +189,7 @@ function FormCard({ mode, note, onClose, onSubmit, onDelete }: Props) {
             disabled={saving}
           />
         </View>
-      </FormField>
+      </View>
 
       <View style={styles.swatches} accessibilityRole="radiogroup" accessibilityLabel="Color">
         {NOTE_ACCENTS.map((accent) => (
@@ -203,7 +208,7 @@ function FormCard({ mode, note, onClose, onSubmit, onDelete }: Props) {
           />
         ))}
       </View>
-    </GlassCardFrame>
+    </GlassFormPage>
   );
 }
 
@@ -229,9 +234,18 @@ const makeStyles = (palette: Palette) => {
       letterSpacing: 0.25,
       color: light ? 'rgba(51, 65, 85, 0.6)' : 'rgba(226, 232, 240, 0.6)',
     },
+    flex: { flex: 1 },
+    formField: { gap: 6 },
+    formLabel: {
+      fontFamily: fonts.semibold,
+      fontSize: 11,
+      letterSpacing: 0.55,
+      textTransform: 'uppercase',
+      color: glass.label,
+    },
     editor: {
-      flex: 0,
-      height: 220,
+      flex: 1,
+      minHeight: 96,
       overflow: 'hidden',
       borderTopLeftRadius: 10,
       borderTopRightRadius: 10,

@@ -10,6 +10,7 @@ import {
   FormField,
   GlassCardFooter,
   GlassCardFrame,
+  GlassFormPage,
   ReadField,
   confirmDelete,
   glassColors,
@@ -200,9 +201,8 @@ function FormCard({ mode, routine, type, onClose, onSubmit, onDelete }: Props) {
     update({ remindClock: buildClockFromParts({ ...remind, ...patch }) });
 
   return (
-    <GlassCardFrame
-      title={isEdit ? 'Edit Routine' : getRoutineColumn(routineType).addLabel}
-      leading={NO_HEADING}
+    <GlassFormPage
+      label={isEdit ? 'Edit Routine' : getRoutineColumn(routineType).addLabel}
       onClose={onClose}
       error={error}
       footer={
@@ -302,7 +302,7 @@ function FormCard({ mode, routine, type, onClose, onSubmit, onDelete }: Props) {
         />
       </FormField>
 
-      <FormField label="Description">
+      <FormField label="Description" grow>
         <CardTextInput
           value={values.description}
           onChangeText={(description) => update({ description })}
@@ -369,7 +369,7 @@ function FormCard({ mode, routine, type, onClose, onSubmit, onDelete }: Props) {
           </>
         ) : null}
       </View>
-    </GlassCardFrame>
+    </GlassFormPage>
   );
 }
 

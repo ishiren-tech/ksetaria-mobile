@@ -8,6 +8,7 @@ import {
   FormField,
   GlassCardFooter,
   GlassCardFrame,
+  GlassFormPage,
   confirmDelete,
   glassColors,
 } from '@/components/app/GlassCard';
@@ -158,9 +159,8 @@ function FormCard({ mode, dateKey, entry, onClose, onSubmit, onDelete }: Props) 
   const duration = formatDurationLabel(values.dateFrom, values.dateTo);
 
   return (
-    <GlassCardFrame
-      title={isEdit ? EDIT_HOLIDAY_LABEL : ADD_HOLIDAY_LABEL}
-      leading={NO_HEADING}
+    <GlassFormPage
+      label={isEdit ? EDIT_HOLIDAY_LABEL : ADD_HOLIDAY_LABEL}
       onClose={onClose}
       error={error}
       footer={
@@ -176,6 +176,7 @@ function FormCard({ mode, dateKey, entry, onClose, onSubmit, onDelete }: Props) 
         <CardTextInput
           value={values.name}
           onChangeText={(name) => update({ name })}
+          placeholder="What's the holiday called?"
           editable={!saving}
           autoComplete="off"
         />
@@ -208,15 +209,16 @@ function FormCard({ mode, dateKey, entry, onClose, onSubmit, onDelete }: Props) 
         </Text>
       ) : null}
 
-      <FormField label="Notes">
+      <FormField label="Notes" grow>
         <CardTextInput
           value={values.notes}
           onChangeText={(notes) => update({ notes })}
+          placeholder="Any details?"
           multiline
           editable={!saving}
         />
       </FormField>
-    </GlassCardFrame>
+    </GlassFormPage>
   );
 }
 

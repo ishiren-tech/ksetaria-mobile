@@ -11,7 +11,7 @@ import { useTheme, useThemedStyles } from '@/lib/themeContext';
 
 /*
  * One daily log as Daily Logs lists it, and as Calendar lists a day's tasks:
- * its category tile, the task, then its priority flag and status dot.
+ * its category icon, the task, then its priority flag and status dot.
  */
 
 /** A tone for each priority, from calm to urgent (Blanc's --priority-*-color in light). */
@@ -64,10 +64,10 @@ export function DailyLogRow({
           pressed && styles.cardPressed,
           appearance && appearance !== 'dragging' && styles[appearance],
         ]}>
-        <View style={[styles.categoryIcon, { backgroundColor: `${icon.color}26` }]}>
-          <Icon ios={icon.ios} android={icon.android} size={18} color={icon.color} />
+        <View style={styles.categoryIcon}>
+          <Icon ios={icon.ios} android={icon.android} size={20} color={icon.color} />
         </View>
-        <Text style={styles.taskText} numberOfLines={2}>
+        <Text style={styles.taskText} numberOfLines={1}>
           {log.task}
         </Text>
         {/* Priority, then status, as marks on the right; their names are in the label. */}
@@ -117,10 +117,9 @@ const makeStyles = (palette: Palette) => {
       backgroundColor: light ? '#eef2ff' : '#393f47',
       borderColor: light ? 'rgba(15, 23, 42, 0.17)' : 'rgba(255, 255, 255, 0.2)',
     },
+    // The category's icon alone, in its colour, with no tile behind it.
     categoryIcon: {
-      width: 38,
-      height: 38,
-      borderRadius: 10,
+      width: 24,
       alignItems: 'center',
       justifyContent: 'center',
     },

@@ -36,6 +36,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
 import { useSignedInUser } from '@/auth/AuthProvider';
+import { useVoiceWake } from './FamiliarVoiceWake';
 import { Icon, Text } from '@/components/ui';
 import {
   activeFamiliarKey,
@@ -68,8 +69,13 @@ import { useTheme, useThemedStyles } from '@/lib/themeContext';
  */
 
 const PRESENTATION = QURINOA_PRESENTATION;
+/** The message field while what is said goes to her. */
+const FAMILIAR_LISTENING_PLACEHOLDER = 'Listening...';
+
 /** The familiar's stage; she keeps her size whether or not the keyboard is up. */
 const STAGE_HEIGHT = 360;
+/** How far below the top of the chat her stage starts, clear of the header buttons. */
+const STAGE_TOP = 80;
 /** How far above her feet a message is gone, and below them it is whole. */
 const FADE_ABOVE = 110;
 const FADE_BELOW = 30;
@@ -101,11 +107,14 @@ const bounce = css.keyframes({
 export function FamiliarChat({
   visible,
   from,
+  greeting,
   onClose,
 }: {
   visible: boolean;
   /** Where she stood on Home, to come forward from; otherwise she steps up out of the blur. */
   from: SpotRect | null;
+  /** Her line as it opens, in place of her usual greeting (called by name, she answers). */
+  greeting?: string | null;
   onClose: () => void;
 }) {
   // The back button asks the screen to close, so she can go home first.
@@ -118,17 +127,24 @@ export function FamiliarChat({
       animationType="none"
       statusBarTranslucent
       onRequestClose={() => (requestCloseRef.current ? requestCloseRef.current() : onClose())}>
-      <ChatScreen from={from} onClose={onClose} requestCloseRef={requestCloseRef} />
+      <ChatScreen
+        from={from}
+        greeting={greeting ?? null}
+        onClose={onClose}
+        requestCloseRef={requestCloseRef}
+      />
     </Modal>
   );
 }
 
 function ChatScreen({
   from,
+  greeting,
   onClose,
   requestCloseRef,
 }: {
   from: SpotRect | null;
+  greeting: string | null;
   onClose: () => void;
   requestCloseRef: RefObject<(() => void) | null>;
 }) {
@@ -153,7 +169,7 @@ function ChatScreen({
   const stageHeight = STAGE_HEIGHT;
   // Where the list has scrolled to, and where her feet are, for the fade.
   const scrollY = useSharedValue(0);
-  const feet = useSharedValue(STAGE_HEIGHT);
+  const feet = useSharedValue(STAGE_TOP + STAGE_HEIGHT);
   const onScroll = useAnimatedScrollHandler((event) => {
     scrollY.value = event.contentOffset.y;
   });
@@ -287,7 +303,7 @@ function ChatScreen({
       user.userId,
       'active',
     ]);
-    const line = pickChatGreeting(familiar?.dialogs, familiarNickname(profile));
+    const line = greeting ?? pickChatGreeting(familiar?.dialogs, familiarNickname(profile));
     if (line) greet(line);
     // Once per opening: this screen is mounted fresh each time the chat opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -297,6 +313,7 @@ function ChatScreen({
 
   // Thinking while a reply is on its way, talking while she says it.
   const speakingFace = useSpeakingFace(chat.utterance);
+  const voiceWake = useVoiceWake();
   const { reaction, reactionKey, onPress } = useClickReaction(() => {
     const familiar = queryClient.getQueryData<ActiveFamiliar | null>(
       activeFamiliarKey(user.userId)
@@ -359,7 +376,7 @@ function ChatScreen({
             <Animated.ScrollView
               ref={scrollRef}
               style={[StyleSheet.absoluteFill, withChrome]}
-              contentContainerStyle={[styles.messages, { paddingTop: stageHeight }]}
+              contentContainerStyle={[styles.messages, { paddingTop: STAGE_TOP + stageHeight }]}
               onScroll={onScroll}
               scrollEventThrottle={16}
               keyboardShouldPersistTaps="handled"
@@ -372,7 +389,9 @@ function ChatScreen({
             </Animated.ScrollView>
 
             {/* Her stage, over the top of the conversation. */}
-            <Animated.View pointerEvents="box-none" style={[styles.stage, { height: stageHeight }]}>
+            <Animated.View
+              pointerEvents="box-none"
+              style={[styles.stage, { top: STAGE_TOP, height: stageHeight }]}>
               <Animated.View
                 ref={frameRef}
                 collapsable={false}
@@ -405,7 +424,11 @@ function ChatScreen({
                 <TextInput
                   value={draft}
                   onChangeText={setDraft}
-                  placeholder={FAMILIAR_INPUT_PLACEHOLDER}
+                  placeholder={
+                    voiceWake?.isHearing
+                      ? FAMILIAR_LISTENING_PLACEHOLDER
+                      : FAMILIAR_INPUT_PLACEHOLDER
+                  }
                   placeholderTextColor={
                     light
                       ? 'rgba(71, 85, 105, 0.7)'
@@ -419,6 +442,27 @@ function ChatScreen({
                   accessibilityLabel={FAMILIAR_INPUT_PLACEHOLDER}
                 />
               </View>
+              {voiceWake?.isAvailable ? (
+                <Pressable
+                  onPress={voiceWake.listenNow}
+                  disabled={isSending}
+                  accessibilityRole="button"
+                  accessibilityLabel={voiceWake.isHearing ? 'Stop listening' : 'Speak to her'}
+                  accessibilityState={{ disabled: isSending, selected: voiceWake.isHearing }}
+                  style={({ pressed }) => [
+                    styles.mic,
+                    voiceWake.isHearing && styles.micHearing,
+                    pressed && styles.micPressed,
+                    isSending && styles.micDisabled,
+                  ]}>
+                  <Icon
+                    ios={voiceWake.isHearing ? 'waveform' : 'mic.fill'}
+                    android="mic"
+                    size={18}
+                    color={voiceWake.isHearing ? '#ffffff' : light ? '#475569' : '#cbd5e1'}
+                  />
+                </Pressable>
+              ) : null}
               <Pressable
                 onPress={send}
                 disabled={!canSend}
@@ -430,7 +474,7 @@ function ChatScreen({
                   !canSend && styles.sendDisabled,
                   pressed && canSend && styles.sendPressed,
                 ]}>
-                <Icon ios="arrow.up" android="arrow_upward" size={18} color="#ffffff" />
+                <Icon ios="paperplane.fill" android="send" size={17} color="#ffffff" />
               </Pressable>
             </View>
           </Animated.View>
@@ -685,7 +729,9 @@ const makeStyles = (palette: Palette) => {
     bubble: { paddingVertical: 9, paddingHorizontal: 14, borderRadius: 20 },
     bubbleMine: {
       borderBottomRightRadius: 6,
-      experimental_backgroundImage: 'linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%)',
+      experimental_backgroundImage: light
+        ? 'linear-gradient(135deg, #64748b 0%, #475569 100%)'
+        : 'linear-gradient(135deg, #4b5563 0%, #374151 100%)',
     },
     bubbleTheirs: {
       borderBottomLeftRadius: 6,
@@ -732,7 +778,7 @@ const makeStyles = (palette: Palette) => {
       justifyContent: 'center',
       borderRadius: 20,
       borderWidth: 1,
-      borderColor: light ? 'rgba(124, 58, 237, 0.3)' : 'rgba(167, 139, 250, 0.35)',
+      borderColor: light ? 'rgba(71, 85, 105, 0.3)' : 'rgba(148, 163, 184, 0.35)',
       backgroundColor: light ? 'rgba(255, 255, 255, 0.85)' : 'rgba(255, 255, 255, 0.06)',
     },
     input: {
@@ -751,9 +797,26 @@ const makeStyles = (palette: Palette) => {
       borderRadius: 20,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: '#7c3aed',
+      backgroundColor: light ? '#475569' : '#4b5563',
     },
-    sendPressed: { backgroundColor: '#6d28d9' },
-    sendDisabled: { backgroundColor: 'rgba(124, 58, 237, 0.35)' },
+    sendPressed: { backgroundColor: light ? '#334155' : '#374151' },
+    sendDisabled: { backgroundColor: light ? 'rgba(71, 85, 105, 0.35)' : 'rgba(75, 85, 99, 0.45)' },
+    // The mic beside Send: a soft gray ring, filled while what is said goes to her.
+    mic: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 1,
+      borderColor: light ? 'rgba(71, 85, 105, 0.35)' : 'rgba(148, 163, 184, 0.4)',
+      backgroundColor: light ? 'rgba(71, 85, 105, 0.08)' : 'rgba(148, 163, 184, 0.12)',
+    },
+    micHearing: {
+      backgroundColor: light ? '#475569' : '#4b5563',
+      borderColor: light ? '#475569' : '#6b7280',
+    },
+    micPressed: { opacity: 0.75 },
+    micDisabled: { opacity: 0.4 },
   });
 };

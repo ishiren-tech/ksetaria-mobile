@@ -9,6 +9,7 @@ import type { Palette } from '@/theme';
 
 import { FamiliarChat } from './FamiliarChat';
 import { useFamiliarChat, type SpotRect } from './FamiliarChatProvider';
+import { useFamiliarVoiceWake, VoiceWakeProvider } from './FamiliarVoiceWake';
 
 /*
  * The familiar chat's button: the Ksetral Rift itself, small and alive at the
@@ -34,10 +35,16 @@ export function FamiliarLauncher() {
   const [from, setFrom] = useState<SpotRect | null>(null);
   const { measureHomeSpot } = useFamiliarChat();
 
-  async function openChat() {
+  // Called by name, she answers with her own line rather than her usual greeting.
+  const [greeting, setGreeting] = useState<string | null>(null);
+  async function openChat(line: string | null = null) {
+    setGreeting(line);
     setFrom(await measureHomeSpot());
     setOpen(true);
   }
+  // "Hey Qurinoa" opens the chat too, from any page.
+  const voiceWake = useFamiliarVoiceWake({ openChat: (line) => void openChat(line) });
+
   const insets = useSafeAreaInsets();
   const styles = useThemedStyles(makeStyles);
 
@@ -66,7 +73,14 @@ export function FamiliarLauncher() {
         </View>
       </Pressable>
 
-      <FamiliarChat visible={open} from={from} onClose={() => setOpen(false)} />
+      <VoiceWakeProvider value={voiceWake}>
+        <FamiliarChat
+          visible={open}
+          from={from}
+          greeting={greeting}
+          onClose={() => setOpen(false)}
+        />
+      </VoiceWakeProvider>
     </>
   );
 }

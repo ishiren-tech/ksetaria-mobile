@@ -460,5 +460,3 @@ export const AVATAR_CREATOR_COPY = {
   confirmSave: 'Save Avatar',
   noneOption: 'None',
 };
-
-export const AVATAR_CREATOR_OPEN_DELAY_MS = 1200;

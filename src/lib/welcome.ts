@@ -3,16 +3,23 @@ import { hasAvatar } from '@/lib/avatar/model';
 
 /*
  * The Administrator's welcome, after ksetaria-web data/welcomeMessagePopup.js
- * and utils/welcome/welcomeMessageValidation.js: once a new adventurer has
- * made their avatar, the Administrator greets them and asks for the name the
- * app will call them by.
+ * and utils/welcome/welcomeMessageValidation.js. The Administrator greets a new
+ * adventurer and sends them to make their avatar, then, once it is made,
+ * admires it and asks for the name the app will call them by.
  */
 
 export const WELCOME_TITLE = 'MESSAGE FROM ADMIN';
 
-export const WELCOME_PARAGRAPHS = [
+/** Before the avatar creator: the last line sends them to it. */
+export const WELCOME_INTRO = [
   'Welcome to Ksetaria, a mysterious world where your everyday goals in real life become quests, your progress earns experience, and every small victory brings you one step closer to success, to you... and the other you as well.',
   'I’m the Administrator here at Ksetaria. I welcome new adventurers and help them get registered before they begin their journey.',
+  'Hmm... I wonder how your other self looks like in Ksetaria.',
+] as const;
+
+/** After the avatar is saved: the last line asks for their name. */
+export const WELCOME_AFTER_AVATAR = [
+  'Oho! Marvelous!',
   'Speaking of which, I don’t believe I caught your name yet.\n\nWhat should I call you?',
 ] as const;
 
@@ -30,16 +37,16 @@ export const WELCOME_SAVE_ERROR = 'Unable to save your name right now. Please tr
 const REGISTRATION_COMPLETE =
   'Your registration is complete.\n\nYou will now be known as {nickname}.\nThe journey of your other self as a Ksetarian begins now.\nBefore long, the secrets of Ksetaria will slowly reveal themselves to you.\n\nGood luck on the quests ahead.';
 
-/** After the avatar creator closes, before the Administrator speaks. */
+/** After the app opens, or the avatar creator closes, before the Administrator speaks. */
 export const WELCOME_OPEN_DELAY_MS = 1200;
+/** Between the message closing and the avatar creator opening, so the two never overlap. */
+export const WELCOME_TO_CREATOR_DELAY_MS = 450;
 
 const hasText = (value: unknown) => Boolean(String(value ?? '').trim());
 
-/** The welcome comes after the avatar creator, for someone not yet named. */
+/** The name question, for someone with an avatar who is not yet named. */
 export function needsWelcome(profile: Profile | null | undefined) {
-  return (
-    hasAvatar(profile?.avatar) && (!hasText(profile?.fullname) || !hasText(profile?.nickname))
-  );
+  return hasAvatar(profile?.avatar) && (!hasText(profile?.fullname) || !hasText(profile?.nickname));
 }
 
 /** What the Administrator says back to a name that won't do, or '' if it will. */
