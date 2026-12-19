@@ -1,12 +1,18 @@
 // Ported from ksetaria-web/src/utils/calendar/calendarHolidays.js,
-// customHolidays.js and calendarUtils.js: Singapore's public holidays from
-// data.gov.sg (with Monday substitutes for those that fall on a Sunday),
-// merged with the user's own holidays, which win on the days they cover.
+// customHolidays.js and calendarUtils.js: the public holidays of the country
+// chosen in Settings › System, merged with the user's own holidays, which win
+// on the days they cover. Singapore's come from data.gov.sg (with Monday
+// substitutes for those that fall on a Sunday), every other country's from the
+// API (services/publicHolidayService.ts there), which already counts theirs.
 
+import { getCountryHolidays } from '@/lib/api';
 import { addDays, parseDateKey, toDateKey } from '@/lib/dailyLogs';
 import type { CustomHoliday } from '@/lib/types';
 
 export const HOLIDAY_FETCH_ERROR_MESSAGE = 'Cannot retrieve holidays at the moment.';
+
+/** Whose holidays are shown until the person picks another country. */
+export const DEFAULT_HOLIDAY_COUNTRY = 'SG';
 
 const DATASET_ID = 'd_8ef23381f9417e4d4254ee8b4dcdb176';
 const PAGE_SIZE = 100;
@@ -55,8 +61,16 @@ function withMondaySubstitutes(holidays: Record<string, string>) {
   return result;
 }
 
-/** The public holidays of the given years, fetched once per app run. */
-export async function loadPublicHolidays(years: number[]): Promise<Record<string, string>> {
+/** A country's public holidays over the given years: dateKey -> name. */
+export async function loadPublicHolidays(
+  years: number[],
+  country = DEFAULT_HOLIDAY_COUNTRY
+): Promise<Record<string, string>> {
+  if (country !== DEFAULT_HOLIDAY_COUNTRY) {
+    const holidays = await getCountryHolidays(country, [...new Set(years)]);
+    return Object.fromEntries(holidays.map(({ date, name }) => [date, name]));
+  }
+  // Singapore's whole list is fetched once per app run.
   singaporeCache ??= fetchSingaporeHolidays().catch((error) => {
     singaporeCache = null;
     throw error;

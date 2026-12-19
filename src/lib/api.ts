@@ -219,17 +219,37 @@ export type UserSettings = {
   disableBgAnimation: boolean;
   /** Hides the Ksetral Rift and the Familiar; the old spelling is kept on the API. */
   disableQuestral: boolean;
+  /**
+   * Whose public holidays the calendar and Home show, as a country code ("SG").
+   * Missing from an API older than the setting, which means Singapore.
+   */
+  holidayCountryCode?: string;
 };
 
 export function getUserSettings(userId: string) {
   return apiRequest<UserSettings>(`/api/users/${userId}/settings`);
 }
 
-export function updateUserSettings(userId: string, payload: UserSettings) {
+/** Saves the fields given; the API leaves the others as they are. */
+export function updateUserSettings(userId: string, payload: Partial<UserSettings>) {
   return apiRequest<UserSettings>(`/api/users/${userId}/settings`, {
     method: 'PUT',
     body: payload,
   });
+}
+
+export type HolidayCountry = { code: string; name: string };
+
+/** Every country the API has public holidays for, by name. */
+export function getHolidayCountries() {
+  return apiRequest<HolidayCountry[]>('/api/holidays/countries');
+}
+
+/** A country's public holidays over the given years (at most five), oldest first. */
+export function getCountryHolidays(country: string, years: number[]) {
+  return apiRequest<{ date: string; name: string }[]>(
+    `/api/holidays?country=${encodeURIComponent(country)}&years=${years.join(',')}`
+  );
 }
 
 export type TelegramStatus = { linked: boolean; username: string; botUsername: string };

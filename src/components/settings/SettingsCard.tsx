@@ -19,7 +19,7 @@ import {
   PageTitleHeader,
   usePageBottomPadding,
 } from '@/components/app/FullPage';
-import { Icon, Text } from '@/components/ui';
+import { Icon, Text, TextField } from '@/components/ui';
 import {
   LEGAL_BACK_LABEL,
   LEGAL_DOCUMENTS,
@@ -35,10 +35,16 @@ import {
   removePaymentMethod,
   sendTelegramTest,
   setDefaultPaymentMethod,
+  type HolidayCountry,
   type PaymentCard,
   type TelegramStatus,
 } from '@/lib/api';
-import { useSaveUserSettings, useUserSettings } from '@/lib/queries';
+import {
+  useHolidayCountries,
+  useHolidayCountry,
+  useSaveUserSettings,
+  useUserSettings,
+} from '@/lib/queries';
 import { fonts, type Palette } from '@/theme';
 import { useTheme, useThemedStyles } from '@/lib/themeContext';
 
@@ -46,7 +52,8 @@ import { useTheme, useThemedStyles } from '@/lib/themeContext';
  * ksetaria-web's SettingsCard, as a full page in Profile's design (FullPage):
  * the title over the grey banner, the sections as a row of tabs under it and
  * the chosen one filling the rest of the page. Appearance saves to the account the web reads too;
- * System links Telegram; Payment Methods lists the Adventurer Pass cards;
+ * System picks whose public holidays are shown and links Telegram; Payment Methods lists the
+ * Adventurer Pass cards;
  * About opens the legal documents in place.
  *
  * Browser notifications are the web's alone and aren't offered here, and a
@@ -102,6 +109,8 @@ function SettingsContent({ onClose }: { onClose: () => void }) {
       <ScrollView
         style={styles.panelScroll}
         contentContainerStyle={bottomPadding}
+        // A country in System's list takes the first tap even while the search has the keyboard up.
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
         <PageTitleHeader>
           <Text style={styles.title} accessibilityRole="header">
@@ -395,6 +404,8 @@ function SystemPanel() {
   return (
     <>
       <View style={styles.options}>
+        <HolidayCountrySection />
+
         <Section title="Notifications">
           <View style={styles.optionRow}>
             <View style={styles.optionCopy}>
@@ -430,6 +441,171 @@ function SystemPanel() {
         </Section>
       </View>
     </>
+  );
+}
+
+/** "SG" -> 🇸🇬: a flag is the code spelt in regional-indicator letters. */
+function flagOf(code: string) {
+  return String.fromCodePoint(
+    ...[...code.toUpperCase()].map((letter) => 0x1f1a5 + letter.charCodeAt(0))
+  );
+}
+
+/**
+ * Whose public holidays the calendar and Home show. The country opens a list
+ * under it, with a search, and a tap on another saves it straight away.
+ */
+function HolidayCountrySection() {
+  const palette = useTheme();
+  const styles = useThemedStyles(makeStyles);
+  const { country } = useHolidayCountry();
+  const countriesQuery = useHolidayCountries();
+  const save = useSaveUserSettings();
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
+
+  const countries = countriesQuery.data ?? [];
+  const name =
+    countries.find((entry) => entry.code === country)?.name ??
+    (country === 'SG' ? 'Singapore' : country);
+  const query = search.trim().toLowerCase();
+  const shown = query
+    ? countries.filter(
+        (entry) => entry.name.toLowerCase().includes(query) || entry.code.toLowerCase() === query
+      )
+    : countries;
+
+  function toggle() {
+    setOpen((current) => !current);
+    setSearch('');
+    setMessage(null);
+  }
+
+  function choose(picked: HolidayCountry) {
+    if (save.isPending) return;
+    if (picked.code === country) {
+      setOpen(false);
+      return;
+    }
+    setMessage(null);
+    save.mutate(
+      { holidayCountryCode: picked.code },
+      {
+        onSuccess: () => {
+          setOpen(false);
+          setSearch('');
+          setMessage({ text: `Showing public holidays in ${picked.name}.`, error: false });
+        },
+        onError: (caught) =>
+          setMessage({ text: caught.message || 'Could not change the country.', error: true }),
+      }
+    );
+  }
+
+  return (
+    <Section title="Holidays">
+      <View style={styles.optionRow}>
+        <View style={styles.optionCopy}>
+          <Text style={styles.optionLabel}>Public holidays</Text>
+          <Text style={styles.hint}>Shown on the calendar and Home.</Text>
+        </View>
+        <Pressable
+          onPress={toggle}
+          accessibilityRole="button"
+          accessibilityLabel={`Public holidays in ${name}`}
+          accessibilityHint="Opens the list of countries"
+          accessibilityState={{ expanded: open }}
+          style={({ pressed }) => [
+            styles.button,
+            styles.buttonGhost,
+            styles.countryButton,
+            pressed && styles.buttonGhostPressed,
+          ]}>
+          <Text style={styles.flag}>{flagOf(country)}</Text>
+          <Text style={styles.buttonText} numberOfLines={1}>
+            {name}
+          </Text>
+          <Icon
+            ios={open ? 'chevron.up' : 'chevron.down'}
+            android={open ? 'expand_less' : 'expand_more'}
+            size={11}
+            color={palette.textMuted}
+          />
+        </Pressable>
+      </View>
+
+      {open ? (
+        <Animated.View entering={FadeIn.duration(160)} style={styles.countryPicker}>
+          <TextField
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Search countries"
+            autoCorrect={false}
+            autoCapitalize="none"
+            clearButtonMode="while-editing"
+            returnKeyType="search"
+            accessibilityLabel="Search countries"
+            style={styles.countrySearch}
+          />
+          {countriesQuery.isPending ? (
+            <Text style={styles.hint}>Loading countries…</Text>
+          ) : countriesQuery.isError ? (
+            <Text style={[styles.hint, styles.errorText]}>Could not load the countries.</Text>
+          ) : (
+            <ScrollView
+              style={styles.countryList}
+              nestedScrollEnabled
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              accessibilityRole="radiogroup">
+              {shown.map((entry) => {
+                const selected = entry.code === country;
+                return (
+                  <Pressable
+                    key={entry.code}
+                    onPress={() => choose(entry)}
+                    disabled={save.isPending}
+                    accessibilityRole="radio"
+                    accessibilityLabel={entry.name}
+                    accessibilityState={{ checked: selected, disabled: save.isPending }}
+                    style={({ pressed }) => [
+                      styles.countryRow,
+                      selected && styles.countryRowSelected,
+                      pressed && styles.buttonGhostPressed,
+                    ]}>
+                    <Text style={styles.flag}>{flagOf(entry.code)}</Text>
+                    <Text
+                      style={[styles.countryName, selected && styles.countryNameSelected]}
+                      numberOfLines={1}>
+                      {entry.name}
+                    </Text>
+                    {selected ? (
+                      <Icon ios="checkmark" android="check" size={13} color={palette.accentText} />
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+              {shown.length === 0 ? (
+                <Text style={[styles.hint, styles.countryEmpty]}>
+                  No country matches “{search.trim()}”.
+                </Text>
+              ) : null}
+            </ScrollView>
+          )}
+        </Animated.View>
+      ) : null}
+
+      {save.isPending ? (
+        <Text style={styles.hint}>Saving…</Text>
+      ) : message ? (
+        <Text
+          style={[styles.hint, message.error && styles.errorText]}
+          accessibilityLiveRegion="polite">
+          {message.text}
+        </Text>
+      ) : null}
+    </Section>
   );
 }
 
@@ -875,6 +1051,35 @@ const makeStyles = (palette: Palette) => {
     buttonDisabled: { opacity: 0.55 },
     buttonText: { fontFamily: fonts.semibold, fontSize: 14, color: palette.text },
     buttonTextPrimary: { color: palette.onAction },
+
+    // System's holiday country: the button, and the list it opens.
+    countryButton: {
+      flexDirection: 'row',
+      gap: 7,
+      flexShrink: 1,
+      maxWidth: '58%',
+      paddingHorizontal: 12,
+    },
+    flag: { fontSize: 17, lineHeight: 22 },
+    countryPicker: { gap: 8, marginTop: 4 },
+    countrySearch: { minHeight: 42, paddingVertical: 10, fontSize: 15, borderRadius: 10 },
+    countryList: {
+      maxHeight: 288,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: light ? 'rgba(15, 23, 42, 0.102)' : 'rgba(255, 255, 255, 0.12)',
+    },
+    countryRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      minHeight: 44,
+      paddingHorizontal: 12,
+    },
+    countryRowSelected: { backgroundColor: palette.accentSoft },
+    countryName: { flex: 1, fontFamily: fonts.regular, fontSize: 15, color: LABEL },
+    countryNameSelected: { fontFamily: fonts.semibold, color: light ? '#6d28d9' : '#e9d5ff' },
+    countryEmpty: { padding: 12 },
 
     placeholder: {
       paddingVertical: 13.6,

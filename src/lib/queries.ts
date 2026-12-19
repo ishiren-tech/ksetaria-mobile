@@ -14,6 +14,7 @@ import {
   type NotePayload,
   createNote,
   getCustomHolidays,
+  getHolidayCountries,
   getUserSettings,
   updateUserSettings,
   type UserSettings,
@@ -41,7 +42,7 @@ import {
   updateDailyLog,
 } from '@/lib/api';
 import { compareDailyLogs } from '@/lib/dailyLogs';
-import { loadPublicHolidays } from '@/lib/holidays';
+import { DEFAULT_HOLIDAY_COUNTRY, loadPublicHolidays } from '@/lib/holidays';
 import { hasRoutinesAccess, type RoutinePayload } from '@/lib/routines';
 import type { DailyLogCategory, DailyLogPayload, ReminderPayload } from '@/lib/types';
 
@@ -73,7 +74,9 @@ export const queryKeys = {
   remindersMonth: (userId: string, year: number, month: number) =>
     ['reminders', userId, year, month] as const,
   customHolidays: (userId: string, year: number) => ['customHolidays', userId, year] as const,
-  publicHolidays: (years: number[]) => ['publicHolidays', ...years] as const,
+  publicHolidays: (country: string, years: number[]) =>
+    ['publicHolidays', country, ...years] as const,
+  holidayCountries: ['holidayCountries'] as const,
   notes: (userId: string) => ['notes', userId] as const,
   routines: (userId: string) => ['routines', userId] as const,
   settings: (userId: string) => ['settings', userId] as const,
@@ -266,13 +269,34 @@ export function useDeleteCustomHoliday() {
   });
 }
 
-/** Singapore's public holidays for the given years (data.gov.sg). */
+/** The person's holiday country, from their settings: Singapore until they pick another. */
+export function useHolidayCountry() {
+  const settings = useUserSettings();
+  return {
+    country: settings.data?.holidayCountryCode ?? DEFAULT_HOLIDAY_COUNTRY,
+    // Not read before the settings are, so Singapore's never flash up for someone elsewhere.
+    ready: !settings.isPending,
+  };
+}
+
+/** The public holidays of the person's holiday country for the given years. */
 export function usePublicHolidays(years: number[]) {
+  const { country, ready } = useHolidayCountry();
   return useQuery({
-    queryKey: queryKeys.publicHolidays(years),
-    queryFn: () => loadPublicHolidays(years),
+    queryKey: queryKeys.publicHolidays(country, years),
+    queryFn: () => loadPublicHolidays(years, country),
+    enabled: ready,
     staleTime: 24 * 60 * 60 * 1000,
     placeholderData: keepPreviousData,
+  });
+}
+
+/** The countries a holiday country can be picked from; the list hardly ever changes. */
+export function useHolidayCountries() {
+  return useQuery({
+    queryKey: queryKeys.holidayCountries,
+    queryFn: getHolidayCountries,
+    staleTime: Infinity,
   });
 }
 
@@ -292,9 +316,13 @@ export function useSaveUserSettings() {
   const queryClient = useQueryClient();
   const { user } = useSignedInUser();
   return useMutation({
-    mutationFn: (payload: UserSettings) => updateUserSettings(user.userId, payload),
+    mutationFn: (payload: Partial<UserSettings>) => updateUserSettings(user.userId, payload),
     onSuccess: (saved, payload) =>
-      queryClient.setQueryData(queryKeys.settings(user.userId), { ...payload, ...saved }),
+      queryClient.setQueryData<UserSettings>(queryKeys.settings(user.userId), (current) => ({
+        ...current,
+        ...payload,
+        ...saved,
+      })),
   });
 }
 
