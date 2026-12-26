@@ -1,5 +1,13 @@
 import { router, usePathname } from 'expo-router';
+import { useCallback, useEffect, useRef } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Pressable } from '@/components/Pressable';
@@ -21,6 +29,38 @@ import { FOOTER_NAV_ITEMS, TOP_NAV_ITEMS, type FooterKey, type NavItem } from '.
  */
 
 const ICON_SIZE = 19;
+const ITEM_HEIGHT = 42;
+const ITEM_GAP = 8;
+/** The highlight's glide from one page to the next: quick away, slow to settle, as on the web. */
+const GLIDE = { duration: 320, easing: Easing.bezier(0.22, 1, 0.36, 1) };
+/** By now the highlight has all but arrived (it spends the rest settling the last point or two). */
+const GLIDE_SEEN_MS = 200;
+
+/**
+ * One highlight that glides to the selected page, rather than each item
+ * switching its own on and off. `glideTo` moves it as an item is pressed; a
+ * page reached any other way is followed too.
+ */
+function useGlidingHighlight(activeIndex: number) {
+  const position = useSharedValue(Math.max(activeIndex, 0));
+  const target = useRef(activeIndex);
+
+  const glideTo = useCallback(
+    (index: number) => {
+      // Already on its way: starting again would make it stutter.
+      if (index < 0 || index === target.current) return;
+      target.current = index;
+      position.set(withTiming(index, GLIDE));
+    },
+    [position]
+  );
+  useEffect(() => glideTo(activeIndex), [activeIndex, glideTo]);
+
+  const style = useAnimatedStyle(() => ({
+    transform: [{ translateY: position.get() * (ITEM_HEIGHT + ITEM_GAP) }],
+  }));
+  return { glideTo, style };
+}
 
 export function SidebarMenu({
   onClose,
@@ -36,20 +76,33 @@ export function SidebarMenu({
   const { user } = useSignedInUser();
   const { signOut } = useAuth();
   const profile = useProfile().data;
+  const activeIndex = TOP_NAV_ITEMS.findIndex((item) => item.href === pathname);
+  const highlight = useGlidingHighlight(activeIndex);
+  const reduceMotion = useReducedMotion();
+  const pendingPage = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(pendingPage.current), []);
 
   const rank = getRankProgress(profile?.experience ?? 0).rank;
   const nickname = profile?.nickname || profile?.fullname || user.userName;
   const plan = SubscriptionLabel[user.subscription] ?? 'Free';
 
-  function go(item: NavItem) {
+  function go(item: NavItem, index: number) {
+    clearTimeout(pendingPage.current);
+    highlight.glideTo(index);
     if (pathname === item.href) {
       onClose();
       return;
     }
-    // The page is built first, while nothing moves, and the sidebar slides
-    // shut over it once it is there: built during the slide, it held frames up.
-    router.replace(item.href);
-    requestAnimationFrame(() => requestAnimationFrame(onClose));
+    // One thing at a time: building the page holds frames up, so the highlight
+    // gets there first, then the page is built while nothing moves, and the
+    // sidebar slides shut over it once it is there.
+    pendingPage.current = setTimeout(
+      () => {
+        router.replace(item.href);
+        requestAnimationFrame(() => requestAnimationFrame(onClose));
+      },
+      reduceMotion ? 0 : GLIDE_SEEN_MS
+    );
   }
 
   function pressFooter(key: FooterKey) {
@@ -82,14 +135,17 @@ export function SidebarMenu({
       </View>
 
       <ScrollView style={styles.nav} contentContainerStyle={styles.navContent}>
-        {TOP_NAV_ITEMS.map((item) => (
+        {activeIndex < 0 ? null : (
+          <Animated.View pointerEvents="none" style={[styles.highlight, highlight.style]} />
+        )}
+        {TOP_NAV_ITEMS.map((item, index) => (
           <MenuItem
             key={item.href}
             label={item.label}
             ios={item.ios}
             android={item.android}
             active={pathname === item.href}
-            onPress={() => go(item)}
+            onPress={() => go(item, index)}
           />
         ))}
       </ScrollView>
@@ -131,11 +187,7 @@ function MenuItem({
       accessibilityRole="button"
       accessibilityState={{ selected: active }}
       accessibilityLabel={label}
-      style={({ pressed }) => [
-        styles.item,
-        active && styles.itemActive,
-        pressed && !active && styles.itemPressed,
-      ]}>
+      style={({ pressed }) => [styles.item, pressed && !active && styles.itemPressed]}>
       <View style={styles.iconSlot}>
         <Icon ios={ios} android={android} size={ICON_SIZE} color={tint} />
       </View>
@@ -183,16 +235,22 @@ const makeStyles = (palette: Palette) => {
     },
     rank: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 16, color: sidebar.textSecondary },
     nav: { flex: 1, marginTop: 14 },
-    navContent: { gap: 8 },
+    navContent: { gap: ITEM_GAP },
     item: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 9,
-      height: 42,
+      height: ITEM_HEIGHT,
       paddingHorizontal: 11,
       borderRadius: 10,
     },
-    itemActive: {
+    highlight: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      height: ITEM_HEIGHT,
+      borderRadius: 10,
       backgroundColor: sidebar.activeBackground,
       boxShadow: `inset 3px 0 0 ${sidebar.indicator}, 0 0 14px rgba(0, 0, 0, ${palette.name === 'light' ? 0.08 : 0.25})`,
     },
