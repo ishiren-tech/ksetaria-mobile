@@ -1,9 +1,10 @@
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useRef, useState } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { useContinueWithGoogle } from '@/auth/useContinueWithGoogle';
 import {
   AuthInput,
   AuthScreen,
@@ -27,10 +28,13 @@ export default function SignInScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const passwordRef = useRef<TextFieldRef>(null);
+  const { continueWithGoogle, googleBusy } = useContinueWithGoogle(setError);
+  const locked = submitting || googleBusy;
 
   const errorMessage = error || (state.status === 'signed-out' ? (state.message ?? '') : '');
 
   async function handleSubmit() {
+    if (locked) return;
     if (!emailOrUsername.trim()) return setError('Enter your email or username.');
     if (!password) return setError('Enter your password.');
 
@@ -43,15 +47,6 @@ export default function SignInScreen() {
       setError(caught instanceof Error ? caught.message : 'Sign-in failed.');
       setSubmitting(false);
     }
-  }
-
-  function handleGoogle() {
-    // Needs an iOS/Android OAuth client in the Firebase project and a native
-    // Google Sign-In module; see README "Google sign-in".
-    Alert.alert(
-      'Google sign-in is coming soon',
-      'For now, sign in with your Ksetaria email or username and password.'
-    );
   }
 
   return (
@@ -75,7 +70,7 @@ export default function SignInScreen() {
           keyboardType="email-address"
           returnKeyType="next"
           onSubmitEditing={() => passwordRef.current?.focus()}
-          editable={!submitting}
+          editable={!locked}
         />
 
         <AuthInput
@@ -92,7 +87,7 @@ export default function SignInScreen() {
           textContentType="password"
           returnKeyType="go"
           onSubmitEditing={handleSubmit}
-          editable={!submitting}
+          editable={!locked}
         />
 
         <FormError message={errorMessage} />
@@ -107,10 +102,17 @@ export default function SignInScreen() {
         <PrimaryButton
           label={submitting ? 'Signing in..' : 'Sign In'}
           onPress={handleSubmit}
-          disabled={submitting}
+          disabled={locked}
         />
 
-        <GoogleButton onPress={handleGoogle} disabled={submitting} />
+        <GoogleButton
+          label={googleBusy ? 'Signing in with Google..' : undefined}
+          onPress={() => {
+            setError('');
+            void continueWithGoogle();
+          }}
+          disabled={locked}
+        />
 
         <FooterPrompt
           text="Haven't become Ksetarian yet?"

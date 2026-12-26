@@ -1,14 +1,16 @@
 import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Pressable,
+  Alert,
   RefreshControl,
   SectionList,
   StyleSheet,
   View,
 } from 'react-native';
 
+import { Pressable } from '@/components/Pressable';
 import { AppPage } from '@/components/app/AppPage';
+import { SwipeActions, rowToolActions } from '@/components/app/SwipeActions';
 import {
   HeaderAddButton,
   SearchField,
@@ -29,11 +31,13 @@ import {
   getReminderStatus,
   parseReminderTime,
   reminderMatchesSearch,
+  reminderValuesFromReminder,
   sortReminders,
   toReminderPayload,
   type ReminderFormValues,
 } from '@/lib/reminders';
 import { ReminderStatus, type Reminder, type ReminderStatusValue } from '@/lib/types';
+import { usePullToRefresh } from '@/lib/usePullToRefresh';
 import { fonts, type Palette } from '@/theme';
 import { useTheme, useThemedStyles } from '@/lib/themeContext';
 
@@ -116,8 +120,11 @@ export default function RemindersScreen() {
   const [search, setSearch] = useState('');
   const [statFilter, setStatFilter] = useState<StatFilter>('upcoming');
   const [card, setCard] = useState(CARD_CLOSED);
+  // The one reminder whose swipe tools are open, if any.
+  const [swipedId, setSwipedId] = useState<string | null>(null);
 
   const listQuery = useReminderList({ year, month });
+  const pullToRefresh = usePullToRefresh(listQuery.refetch);
   const save = useSaveReminder();
   const remove = useDeleteReminder();
 
@@ -179,6 +186,18 @@ export default function RemindersScreen() {
       id: editing?.id,
       payload: toReminderPayload(values, editing?.status),
     });
+  }
+
+  async function handleDuplicate(reminder: Reminder) {
+    try {
+      // A copy made as a new one is: upcoming, even when the original has gone.
+      await save.mutateAsync({ payload: toReminderPayload(reminderValuesFromReminder(reminder)) });
+    } catch (error) {
+      Alert.alert(
+        'Could not duplicate the reminder',
+        error instanceof Error ? error.message : 'Please try again.'
+      );
+    }
   }
 
   function handleDelete(reminder: Reminder) {
@@ -260,13 +279,37 @@ export default function RemindersScreen() {
                 </Text>
               );
             }}
-            renderItem={({ item }) => (
-              <ReminderRow
-                reminder={item}
-                index={positions.get(item.id) ?? 0}
-                onPress={() => setCard({ mode: 'view', reminder: item })}
-              />
-            )}
+            renderItem={({ item }) => {
+              const isOpen = swipedId === item.id;
+              return (
+                // Swiped left, as in Daily Logs: edit, duplicate or delete.
+                <SwipeActions
+                  actions={rowToolActions({
+                    onEdit: () => setCard({ mode: 'edit', reminder: item }),
+                    onDuplicate: () => void handleDuplicate(item),
+                    onDelete: () => handleDelete(item),
+                  })}
+                  open={isOpen}
+                  onOpenChange={(next) =>
+                    setSwipedId((current) =>
+                      next ? item.id : current === item.id ? null : current
+                    )
+                  }>
+                  <ReminderRow
+                    reminder={item}
+                    index={positions.get(item.id) ?? 0}
+                    // A tap on an open row only closes it.
+                    onPress={
+                      isOpen
+                        ? () => setSwipedId(null)
+                        : () => setCard({ mode: 'view', reminder: item })
+                    }
+                  />
+                </SwipeActions>
+              );
+            }}
+            extraData={swipedId}
+            onScrollBeginDrag={() => setSwipedId(null)}
             stickySectionHeadersEnabled={false}
             contentContainerStyle={styles.list}
             ListEmptyComponent={
@@ -276,13 +319,7 @@ export default function RemindersScreen() {
                 </Text>
               </View>
             }
-            refreshControl={
-              <RefreshControl
-                refreshing={listQuery.isRefetching}
-                onRefresh={() => void listQuery.refetch()}
-                tintColor={palette.textMuted}
-              />
-            }
+            refreshControl={<RefreshControl {...pullToRefresh} tintColor={palette.textMuted} />}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
           />

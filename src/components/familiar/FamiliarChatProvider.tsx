@@ -113,6 +113,15 @@ type FamiliarChatValue = {
    */
   isChatClosing: boolean;
   setChatClosing: (closing: boolean) => void;
+  /**
+   * Another page has flown her over from Home (Focus): Home hides its copy and
+   * she keeps her lines to herself, as while the chat is open.
+   */
+  isElsewhere: boolean;
+  setElsewhere: (elsewhere: boolean) => void;
+  /** That page is flying her back: Home wakes its copy (still hidden) to land on. */
+  isComingHome: boolean;
+  setComingHome: (comingHome: boolean) => void;
   /** Home tells it how to find her there, so the chat can bring her forward from it. */
   setHomeSpotMeasure: (measure: (() => Promise<SpotRect | null>) | null) => void;
   /** Where she stands on Home right now, if she is there. */
@@ -213,6 +222,14 @@ export function FamiliarChatProvider({ children }: { children: ReactNode }) {
   const [isChatOpen, setChatOpenState] = useState(false);
   const [isChatClosing, setChatClosing] = useState(false);
   const chatOpenRef = useRef(false);
+  const [isElsewhere, setElsewhereState] = useState(false);
+  const [isComingHome, setComingHome] = useState(false);
+  const elsewhereRef = useRef(false);
+  const setElsewhere = useCallback((elsewhere: boolean) => {
+    elsewhereRef.current = elsewhere;
+    setElsewhereState(elsewhere);
+    setComingHome(false);
+  }, []);
   const homeSpotMeasure = useRef<(() => Promise<SpotRect | null>) | null>(null);
   const setHomeSpotMeasure = useCallback((measure: (() => Promise<SpotRect | null>) | null) => {
     homeSpotMeasure.current = measure;
@@ -256,7 +273,11 @@ export function FamiliarChatProvider({ children }: { children: ReactNode }) {
     (text: string, expression: FamiliarExpression = 'normal') => {
       const content = String(text ?? '').trim();
       const isBusy =
-        sendingRef.current || chatOpenRef.current || bubbleRef.current || waitingRef.current;
+        sendingRef.current ||
+        chatOpenRef.current ||
+        elsewhereRef.current ||
+        bubbleRef.current ||
+        waitingRef.current;
       if (!content || isBusy) return false;
       void deliver(content, expression, ({ voiceMs, isLatest }) => {
         // Gone quiet if, while it waited, a newer line came, a question was
@@ -466,6 +487,10 @@ export function FamiliarChatProvider({ children }: { children: ReactNode }) {
         setChatOpen,
         isChatClosing,
         setChatClosing,
+        isElsewhere,
+        setElsewhere,
+        isComingHome,
+        setComingHome,
         setHomeSpotMeasure,
         measureHomeSpot,
       }}>

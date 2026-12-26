@@ -1,7 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { FirebaseError } from 'firebase/app';
 import {
+  GoogleAuthProvider,
   onAuthStateChanged,
+  signInWithCredential,
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
 } from 'firebase/auth';
@@ -15,8 +17,9 @@ import {
   type ReactNode,
 } from 'react';
 
-import { ApiError, createAuthSession, resolveLoginEmail } from '@/lib/api';
+import { ApiError, completeGoogleSignup, createAuthSession, resolveLoginEmail } from '@/lib/api';
 import { auth } from '@/lib/firebase';
+import { getGoogleIdToken, signOutOfGoogle } from '@/lib/googleSignIn';
 import type { AuthSession, Profile, User } from '@/lib/types';
 
 type AuthState =
@@ -25,9 +28,26 @@ type AuthState =
   | { status: 'signed-out'; message?: string }
   | { status: 'signed-in'; user: User; profile: Profile | null };
 
+/** Where "Continue with Google" leaves the person (ksetaria-web's GOOGLE_SIGN_IN_RESULT). */
+export type GoogleSignInResult =
+  /** The account chooser was closed. */
+  | { status: 'cancelled' }
+  /** A Ksetaria account: pass the session to startSession, through the portal. */
+  | { status: 'signed-in'; session: AuthSession }
+  /** Google knows them, Ksetaria not yet: ask for a username (completeGoogleSignUp). */
+  | { status: 'needs-username'; email: string; suggestedUsername: string };
+
 type AuthContextValue = {
   state: AuthState;
   signIn: (emailOrUsername: string, password: string) => Promise<void>;
+  /** Google's account chooser, then Firebase, then the Ksetaria session if there is one. */
+  signInWithGoogle: () => Promise<GoogleSignInResult>;
+  /** Into the app with a session signInWithGoogle found. */
+  startSession: (session: AuthSession) => void;
+  /** A first Google sign-in's username step: makes the account and signs in. */
+  completeGoogleSignUp: (userName: string) => Promise<void>;
+  /** Backs out of the username step, signing Firebase and Google out again. */
+  cancelGoogleSignUp: () => Promise<void>;
   signOut: () => Promise<void>;
   /** Replace the cached profile, e.g. after the profile query refetches. */
   setProfile: (profile: Profile) => void;
@@ -53,6 +73,22 @@ function mapFirebaseAuthError(error: unknown): string {
     return 'Could not reach the sign-in service. Check your connection and try again.';
   }
   return error instanceof Error && error.message ? error.message : 'Authentication failed.';
+}
+
+/** From ksetaria-web/src/utils/auth/googleAuth.js mapGoogleAuthError. */
+function mapGoogleAuthError(error: unknown): string {
+  const code = error instanceof FirebaseError ? error.code : '';
+  if (code === 'auth/account-exists-with-different-credential') {
+    return 'An account with this email already exists. Sign in with your username or email and password.';
+  }
+  if (code === 'auth/operation-not-allowed') return 'Google sign-in is not enabled yet.';
+  if (code === 'auth/invalid-credential') return 'Google sign-in failed. Please try again.';
+  return mapFirebaseAuthError(error);
+}
+
+/** Letters and numbers from the address before the @ (ksetaria-web's suggestUsernameFromEmail). */
+function suggestUsernameFromEmail(email: string) {
+  return (email.split('@')[0] ?? '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 24);
 }
 
 /** A 404 from /api/auth/session: Firebase knows this person, Ksetaria does not. */
@@ -117,8 +153,54 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [establishSession]
   );
 
+  const startSession = useCallback((session: AuthSession) => {
+    setState({ status: 'signed-in', user: session.user, profile: session.profile });
+  }, []);
+
+  const signInWithGoogle = useCallback(async (): Promise<GoogleSignInResult> => {
+    const idToken = await getGoogleIdToken();
+    if (!idToken) return { status: 'cancelled' };
+    try {
+      await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
+    } catch (error) {
+      throw new Error(mapGoogleAuthError(error));
+    }
+    const email = auth.currentUser?.email ?? '';
+    try {
+      // Not started here: the screen plays the portal first (startSession).
+      return { status: 'signed-in', session: await createAuthSession() };
+    } catch (error) {
+      // 404: a first Google sign-in, or one whose username step was left unfinished.
+      if (error instanceof ApiError && error.statusCode === 404) {
+        return {
+          status: 'needs-username',
+          email,
+          suggestedUsername: suggestUsernameFromEmail(email),
+        };
+      }
+      await firebaseSignOut(auth).catch(() => undefined);
+      throw error;
+    }
+  }, []);
+
+  const completeGoogleSignUp = useCallback(
+    async (userName: string) => {
+      if (!auth.currentUser) {
+        throw new Error('Your Google sign-in has ended. Please continue with Google again.');
+      }
+      startSession(await completeGoogleSignup(userName.trim()));
+    },
+    [startSession]
+  );
+
+  const cancelGoogleSignUp = useCallback(async () => {
+    await firebaseSignOut(auth).catch(() => undefined);
+    await signOutOfGoogle();
+  }, []);
+
   const signOut = useCallback(async () => {
     await firebaseSignOut(auth).catch(() => undefined);
+    await signOutOfGoogle();
     queryClient.clear();
     setState({ status: 'signed-out' });
   }, [queryClient]);
@@ -136,8 +218,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ state, signIn, signOut, setProfile, setSubscription }),
-    [state, signIn, signOut, setProfile, setSubscription]
+    () => ({
+      state,
+      signIn,
+      signInWithGoogle,
+      startSession,
+      completeGoogleSignUp,
+      cancelGoogleSignUp,
+      signOut,
+      setProfile,
+      setSubscription,
+    }),
+    [
+      state,
+      signIn,
+      signInWithGoogle,
+      startSession,
+      completeGoogleSignUp,
+      cancelGoogleSignUp,
+      signOut,
+      setProfile,
+      setSubscription,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

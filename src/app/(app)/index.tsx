@@ -13,8 +13,6 @@ import {
 } from '@/components/home/HomeWidgets';
 import { KsetralRiftSpot } from '@/components/home/KsetralRiftSpot';
 import { InboxPage } from '@/components/inbox/InboxPage';
-import { useSignedInUser } from '@/auth/AuthProvider';
-import { hasFamiliarAccess } from '@/lib/familiar';
 import { useInboxUnreadCount } from '@/lib/inbox';
 import { useUserSettings } from '@/lib/queries';
 import { useThemedStyles } from '@/lib/themeContext';
@@ -42,8 +40,8 @@ type HeaderCard = 'shop' | 'mail' | 'notifications';
 // in the same notification the Ksetral Rift uses when it is closed.
 const SHOP_MESSAGE_TITLE = 'NOTIFICATION';
 const SHOP_MESSAGE_PARAGRAPHS = ['The Ksetral Shop has not opened yet.\nComing Soon!'];
-// Hidden from the header for now; set to true to bring the shop button back.
-const SHOW_SHOP_BUTTON = false;
+// The shop button, first in the header; set to false to hide it again.
+const SHOW_SHOP_BUTTON = true;
 
 export default function HomeScreen() {
   const styles = useThemedStyles(makeStyles);
@@ -53,7 +51,6 @@ export default function HomeScreen() {
   // The page reaches the bottom of the screen; with the rift button there, it
   // stops just above it, and the note below fills whatever height is left.
   const insets = useSafeAreaInsets();
-  const { user } = useSignedInUser();
   // The page can run a little past the bottom of the screen; that much more.
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const screenHeight = useWindowDimensions().height;
@@ -64,11 +61,8 @@ export default function HomeScreen() {
       setOverhang((current) => (current === past ? current : past));
     });
   }
-  const bottomGap =
-    overhang +
-    (hasFamiliarAccess(user.subscription)
-      ? Math.max(insets.bottom, 12) + 8 + RIFT_BUTTON_SIZE + 12
-      : Math.max(insets.bottom, 12) + 16);
+  // Room for the buttons along the bottom: the chat's ball (Pro and above) and Focus's.
+  const bottomGap = overhang + Math.max(insets.bottom, 12) + 8 + RIFT_BUTTON_SIZE + 12;
   const unreadMail = useInboxUnreadCount('mail');
   const unreadNotifications = useInboxUnreadCount('notifications');
 

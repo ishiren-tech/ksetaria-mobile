@@ -13,7 +13,6 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   TextInput,
@@ -23,6 +22,7 @@ import {
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Pressable } from '@/components/Pressable';
 import { FullPageScreen, PageBanner, PageHeaderIcon } from '@/components/app/FullPage';
 import { Icon, Text } from '@/components/ui';
 import { fonts, type Palette } from '@/theme';
@@ -266,13 +266,11 @@ export function GlassFormPage({
 }
 
 export function GlassCardFooter({
-  submitLabel,
   onSubmit,
   onCancel,
   onDelete,
   disabled,
 }: {
-  submitLabel: string;
   onSubmit: () => void;
   onCancel: () => void;
   onDelete?: () => void;
@@ -292,7 +290,7 @@ export function GlassCardFooter({
       ) : null}
       <View style={styles.actionsEnd}>
         <CardButton label="Cancel" tone="ghost" onPress={onCancel} disabled={disabled} />
-        <CardButton label={submitLabel} tone="primary" onPress={onSubmit} disabled={disabled} />
+        <CardButton label="Save" tone="primary" onPress={onSubmit} disabled={disabled} />
       </View>
     </View>
   );

@@ -3,7 +3,6 @@ import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   Alert,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text as RNText,
@@ -13,6 +12,7 @@ import {
 import Animated, { css, useReducedMotion } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 
+import { Pressable } from '@/components/Pressable';
 import { useAuth, useSignedInUser } from '@/auth/AuthProvider';
 import {
   FullPageModal,

@@ -40,6 +40,7 @@ export default function AuthLayout() {
           <Stack.Protected guard={started && (!isSignedIn || entering)}>
             <Stack.Screen name="sign-in" />
             <Stack.Screen name="sign-up" />
+            <Stack.Screen name="google-sign-up" />
           </Stack.Protected>
         </Stack>
       </ThemeProvider>

@@ -1,7 +1,8 @@
 import { useState, type ComponentProps } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Pressable } from '@/components/Pressable';
 import { useSignedInUser } from '@/auth/AuthProvider';
 import { CardTextInput, EMPTY_DISPLAY, glassColors } from '@/components/app/GlassCard';
 import { SelectField, type SelectOption } from '@/components/app/HeaderControls';

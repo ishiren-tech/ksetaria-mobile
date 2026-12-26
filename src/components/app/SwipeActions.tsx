@@ -1,6 +1,6 @@
 import { BlurView } from 'expo-blur';
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import {
   GestureDetector,
   useCompetingGestures,
@@ -17,6 +17,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { Pressable } from '@/components/Pressable';
+import { tapHaptic } from '@/lib/haptics';
 import { Icon } from '@/components/ui';
 import { useTheme } from '@/lib/themeContext';
 
@@ -42,6 +44,47 @@ export type SwipeAction = {
   color: string;
   onPress: () => void;
 };
+
+/**
+ * The row tools Daily Logs, Reminders, Routines and Notes share: Edit,
+ * Duplicate and Delete, each in its own colour.
+ */
+export function rowToolActions({
+  onEdit,
+  onDuplicate,
+  onDelete,
+}: {
+  onEdit: () => void;
+  onDuplicate: () => void;
+  onDelete: () => void;
+}): SwipeAction[] {
+  return [
+    {
+      key: 'edit',
+      label: 'Edit',
+      ios: 'pencil',
+      android: 'edit',
+      color: '#a1a1aa',
+      onPress: onEdit,
+    },
+    {
+      key: 'duplicate',
+      label: 'Duplicate',
+      ios: 'plus.square.on.square',
+      android: 'content_copy',
+      color: '#38bdf8',
+      onPress: onDuplicate,
+    },
+    {
+      key: 'delete',
+      label: 'Delete',
+      ios: 'trash.fill',
+      android: 'delete',
+      color: '#f87171',
+      onPress: onDelete,
+    },
+  ];
+}
 
 /** Each action's width when the row is fully open. */
 const ACTION_WIDTH = 60;
@@ -84,6 +127,11 @@ export function SwipeActions({
     offset.set(withSpring(to, SPRING));
   }, [open, width, offset, target]);
 
+  // Felt as the swipe opens or closes the row, not when it falls back.
+  const settle = (next: boolean) => {
+    if (next !== open) tapHaptic();
+    onOpenChange(next);
+  };
   const swipe = usePanGesture({
     enabled,
     // Sideways only: moving up or down first leaves it to the list's scroll.
@@ -110,7 +158,7 @@ export function SwipeActions({
       target.set(to);
       // Carrying on at the finger's speed.
       offset.set(withSpring(to, { ...SPRING, velocity: event.velocityX }));
-      scheduleOnRN(onOpenChange, shouldOpen);
+      scheduleOnRN(settle, shouldOpen);
     },
   });
   const composed = useCompetingGestures(swipe, ...(competeWith ? [competeWith] : []));

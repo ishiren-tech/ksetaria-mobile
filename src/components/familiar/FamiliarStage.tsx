@@ -56,6 +56,7 @@ export function FamiliarStage({
   expressionKey = 0,
   onCharacterPress,
   paused = false,
+  onReady,
   style,
 }: {
   expression: string;
@@ -63,6 +64,8 @@ export function FamiliarStage({
   onCharacterPress?: () => void;
   /** Hold her still and stop drawing while she can't be seen (Home, under the chat). */
   paused?: boolean;
+  /** Once her first frame is on screen, so another copy of her can hand over without a gap. */
+  onReady?: () => void;
   style?: StyleProp<ViewStyle>;
 }) {
   const still = useReducedMotion();
@@ -73,10 +76,10 @@ export function FamiliarStage({
   const picture = useSharedValue<SkPicture>(blank);
   const runningRef = useRef<Running | null>(null);
   const pausedRef = useRef(paused);
-  const latest = useRef({ expression, onCharacterPress });
+  const latest = useRef({ expression, onCharacterPress, onReady });
   useEffect(() => {
-    latest.current = { expression, onCharacterPress };
-  }, [expression, onCharacterPress]);
+    latest.current = { expression, onCharacterPress, onReady };
+  }, [expression, onCharacterPress, onReady]);
   useEffect(() => {
     pausedRef.current = paused;
     runningRef.current?.setPaused(paused);
@@ -102,6 +105,11 @@ export function FamiliarStage({
     let character: QurinoaCharacter | null = null;
     let particles: QurinoaParticles | null = null;
     const s = state.current;
+    // A frame after her first picture is set, so it has been drawn.
+    const ready = () =>
+      requestAnimationFrame(() => {
+        if (!disposed) latest.current.onReady?.();
+      });
 
     const canvasWidth = size.width * (1 + SPILL_X * 2);
     const canvasHeight = size.height * (1 + SPILL_Y * 2);
@@ -193,12 +201,16 @@ export function FamiliarStage({
           redraw: drawStill,
           setPaused: (next) => (next ? stop() : start()),
         };
-        if (still) return drawStill();
+        if (still) {
+          drawStill();
+          return ready();
+        }
         particles = new QurinoaParticles();
         runningRef.current.particles = particles;
         // Her first frame, even when she opens hidden, so she's there when shown.
         frame(0);
         if (pausedRef.current) stop();
+        ready();
       })
       .catch(() => {
         // The art failed to load; the spot simply stays empty.

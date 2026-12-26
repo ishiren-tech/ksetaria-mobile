@@ -1,8 +1,10 @@
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, SlideInLeft, SlideInRight } from 'react-native-reanimated';
 
+import { Pressable } from '@/components/Pressable';
+import { useContinueWithGoogle } from '@/auth/useContinueWithGoogle';
 import {
   ActionRow,
   AuthInput,
@@ -111,6 +113,11 @@ function SignUpForm({
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState<'' | 'checking' | 'sending'>('');
   const inputRef = useRef<TextFieldRef>(null);
+  const showGoogleError = useCallback(
+    (message: string) => Alert.alert('Google sign-up', message),
+    []
+  );
+  const { continueWithGoogle, googleBusy } = useContinueWithGoogle(showGoogleError);
 
   const field = SIGN_UP_FIELDS[index];
   const isFirst = index === 0;
@@ -245,13 +252,9 @@ function SignUpForm({
           has chosen email sign-up. */}
       {isFirst ? (
         <GoogleButton
-          disabled={Boolean(busy)}
-          onPress={() =>
-            Alert.alert(
-              'Google sign-up is coming soon',
-              'For now, create your account with a username, email and password.'
-            )
-          }
+          label={googleBusy ? 'Signing in with Google..' : undefined}
+          disabled={Boolean(busy) || googleBusy}
+          onPress={() => void continueWithGoogle()}
         />
       ) : null}
 

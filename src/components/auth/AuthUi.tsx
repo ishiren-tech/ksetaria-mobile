@@ -3,7 +3,6 @@ import { useEffect, useState, type ReactNode, type Ref } from 'react';
 import {
   Keyboard,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text as RNText,
@@ -23,6 +22,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Pressable } from '@/components/Pressable';
 import { RunningRim } from './RunningRim';
 
 import { Icon, type TextFieldRef } from '@/components/ui';

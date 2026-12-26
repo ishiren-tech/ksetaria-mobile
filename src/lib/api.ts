@@ -2,6 +2,7 @@ import { getIdToken } from 'firebase/auth';
 
 import { API_BASE_URL } from '@/config/env';
 import { auth } from '@/lib/firebase';
+import type { DailyLogDrop } from '@/lib/dailyLogs';
 import type { Routine, RoutinePayload } from '@/lib/routines';
 import type {
   AuthSession,
@@ -83,6 +84,17 @@ export function createAuthSession() {
   return apiRequest<AuthSession>('/api/auth/session', { method: 'POST', body: {} });
 }
 
+/**
+ * A first Google sign-in's last step: makes the Ksetaria account under the
+ * chosen username and returns its session (as /api/auth/session does).
+ */
+export function completeGoogleSignup(userName: string) {
+  return apiRequest<AuthSession>('/api/auth/google/complete-signup', {
+    method: 'POST',
+    body: { userName },
+  });
+}
+
 /** 409 when the username is taken. */
 export function checkUsernameAvailability(username: string) {
   return apiRequest<{ available: true }>(
@@ -134,6 +146,18 @@ export function updateDailyLog(userId: string, dailyLogId: string, payload: Dail
   return apiRequest<DailyLog>(`/api/users/${userId}/daily-logs/${dailyLogId}`, {
     method: 'PUT',
     body: payload,
+  });
+}
+
+/** Puts a log next to another one, on that date; the API renumbers the date's logs. */
+export function moveDailyLog(
+  userId: string,
+  dailyLogId: string,
+  { date, neighborId, side }: DailyLogDrop
+) {
+  return apiRequest<DailyLog[]>(`/api/users/${userId}/daily-logs/${dailyLogId}/position`, {
+    method: 'PUT',
+    body: { date, [side === 'before' ? 'beforeId' : 'afterId']: neighborId },
   });
 }
 

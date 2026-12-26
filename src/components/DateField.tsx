@@ -1,7 +1,8 @@
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { useState } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, Platform, StyleSheet, View } from 'react-native';
 
+import { Pressable } from '@/components/Pressable';
 import { glassColors } from '@/components/app/GlassCard';
 import { Icon, Text, TextField } from '@/components/ui';
 import { fonts, type Palette } from '@/theme';

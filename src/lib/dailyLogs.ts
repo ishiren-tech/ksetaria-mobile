@@ -120,10 +120,22 @@ function categorySortIndex(category: DailyLogCategory) {
   return index < 0 ? DAILY_LOG_CATEGORIES.length : index;
 }
 
-/** Newest date first, then Work, School, Personal, then oldest created first. */
+/**
+ * Newest date first. Within a date, the logs the user dragged into an order,
+ * then the rest: Work, School, Personal, oldest created first. The API's
+ * compareWithinDate must match, or a drop lands somewhere else than shown.
+ */
 export function compareDailyLogs(left: DailyLog, right: DailyLog): number {
   const byDate = right.date.localeCompare(left.date);
   if (byDate !== 0) return byDate;
+
+  const leftOrder = left.order ?? null;
+  const rightOrder = right.order ?? null;
+  if (leftOrder !== rightOrder) {
+    if (leftOrder === null) return 1;
+    if (rightOrder === null) return -1;
+    return leftOrder - rightOrder;
+  }
 
   const byCategory = categorySortIndex(left.category) - categorySortIndex(right.category);
   if (byCategory !== 0) return byCategory;
@@ -203,11 +215,11 @@ export function toPayload(values: DailyLogFormValues): DailyLogPayload {
   };
 }
 
-/** The log as it is, on another date: what dragging it to that date saves. */
-export function movedToDatePayload(log: DailyLog, date: string): DailyLogPayload {
+/** The log's own values again: what duplicating it saves. */
+export function duplicatePayload(log: DailyLog): DailyLogPayload {
   return {
     category: log.category,
-    date,
+    date: log.date,
     task: log.task,
     priority: Number(log.priority) || 0,
     deadline: log.deadline ?? '',
@@ -215,4 +227,61 @@ export function movedToDatePayload(log: DailyLog, date: string): DailyLogPayload
     remarks: log.remarks ?? '',
     reference: log.reference ?? '',
   };
+}
+
+// --- Dragging --------------------------------------------------------------
+
+/** Where a dragged log goes: right before or after another one, on its date. */
+export type DailyLogDrop = { date: string; neighborId: string; side: 'before' | 'after' };
+
+/**
+ * The list with a log moved to where it was dropped. Null when that is where
+ * it already is, or when the log it was dropped next to is not in the list.
+ */
+export function moveDailyLogInList(
+  logs: DailyLog[],
+  id: string,
+  { date, neighborId, side }: DailyLogDrop
+): DailyLog[] | null {
+  const from = logs.findIndex((log) => log.id === id);
+  if (from < 0 || neighborId === id) return null;
+  const rest = logs.filter((log) => log.id !== id);
+  const neighbor = rest.findIndex((log) => log.id === neighborId);
+  if (neighbor < 0) return null;
+  const to = side === 'before' ? neighbor : neighbor + 1;
+  if (to === from && logs[from].date === date) return null;
+  rest.splice(to, 0, { ...logs[from], date });
+  return rest;
+}
+
+/** The list as drawn, top to bottom: each date's heading, then its logs. */
+export type DailyLogEntry = { date: string; id: string | null };
+
+export function dailyLogEntries(logs: DailyLog[]): DailyLogEntry[] {
+  return logs.flatMap((log, index) => [
+    ...(logs[index - 1]?.date === log.date ? [] : [{ date: log.date, id: null }]),
+    { date: log.date, id: log.id },
+  ]);
+}
+
+/**
+ * Where a log lands when it takes the place of the entry at `to`, the ones
+ * between closing up behind it. Null when it stays where it is.
+ */
+export function dropOnEntry(
+  entries: DailyLogEntry[],
+  id: string,
+  to: number
+): (DailyLogDrop & { to: number }) | null {
+  const from = entries.findIndex((entry) => entry.id === id);
+  // Nothing goes above the first heading.
+  const place = Math.max(to, 1);
+  if (from < 0 || place === from) return null;
+  const rest = entries.filter((entry) => entry.id !== id);
+  const above = rest[place - 1];
+  if (!above) return null;
+  if (above.id) return { date: above.date, neighborId: above.id, side: 'after', to: place };
+  const below = rest[place];
+  if (!below?.id) return null;
+  return { date: above.date, neighborId: below.id, side: 'before', to: place };
 }

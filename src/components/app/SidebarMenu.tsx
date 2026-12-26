@@ -1,7 +1,8 @@
 import { router, usePathname } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Pressable } from '@/components/Pressable';
 import { useAuth, useSignedInUser } from '@/auth/AuthProvider';
 import { ProfilePicture } from '@/components/avatar/ProfilePicture';
 import { Icon, Text } from '@/components/ui';

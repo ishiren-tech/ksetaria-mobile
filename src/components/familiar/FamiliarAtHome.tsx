@@ -1,14 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import {
-  AppState,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-  useWindowDimensions,
-} from 'react-native';
+import { AppState, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, {
   Easing,
   css,
@@ -20,6 +13,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 
+import { Pressable } from '@/components/Pressable';
 import { useSignedInUser } from '@/auth/AuthProvider';
 import { useHomeTasks } from '@/components/home/HomeWidgets';
 import { Text } from '@/components/ui';
@@ -200,14 +194,21 @@ export function FamiliarAtHome({
 
   return (
     <>
-      {/* While the chat is open she is there, not here. */}
-      <Animated.View style={[StyleSheet.absoluteFill, enterStyle, chat.isChatOpen && styles.away]}>
+      {/* While the chat (or Focus) has her she is there, not here. */}
+      <Animated.View
+        style={[
+          StyleSheet.absoluteFill,
+          enterStyle,
+          (chat.isChatOpen || chat.isElsewhere) && styles.away,
+        ]}>
         <FamiliarStage
           expression={reaction ?? resting}
           expressionKey={reactionKey}
           onCharacterPress={onPress}
-          // Awake again as the chat flies her home, so she is current when shown.
-          paused={chat.isChatOpen && !chat.isChatClosing}
+          // Awake again as she is flown home, so she is current when shown.
+          paused={
+            (chat.isChatOpen && !chat.isChatClosing) || (chat.isElsewhere && !chat.isComingHome)
+          }
         />
       </Animated.View>
       <SpeechBubble spot={spot} />

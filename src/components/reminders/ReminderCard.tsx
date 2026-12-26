@@ -194,7 +194,6 @@ function FormCard({ mode, reminder, onClose, onSubmit, onDelete }: CardProps) {
       error={error}
       footer={
         <GlassCardFooter
-          submitLabel={isEdit ? 'Save Changes' : 'Add Reminder'}
           onSubmit={submit}
           onCancel={onClose}
           onDelete={isEdit ? onDelete : undefined}

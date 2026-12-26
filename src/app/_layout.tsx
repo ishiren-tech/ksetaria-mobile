@@ -18,6 +18,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { JourneyProvider, useJourney } from '@/lib/journey';
+import { clearWidgets } from '@/widgets/sync';
 import { colors, fonts } from '@/theme';
 
 // The launch screen is plain black (app.json), as the Start screen's opening is. The
@@ -27,6 +28,11 @@ SplashScreen.preventAutoHideAsync();
 SplashScreen.setOptions({ fade: true, duration: 600 });
 
 /** Between the auth screens and the app: a fade, not a slide. */
+/**
+ * Behind both while they cross-fade: the black the portal's dive ends in, so
+ * no grey shows between it and the app coming up (components/app/ArrivalVeil).
+ */
+const BEHIND = '#000000';
 const FADE = { animation: 'fade', animationDuration: 450 } as const;
 
 const navigationTheme = {
@@ -34,7 +40,7 @@ const navigationTheme = {
   colors: {
     ...DarkTheme.colors,
     primary: colors.accent,
-    background: colors.background,
+    background: BEHIND,
     card: colors.backgroundRaised,
     text: colors.text,
     border: colors.border,
@@ -51,6 +57,11 @@ function RootNavigator() {
     return () => clearTimeout(timer);
   }, [state.status]);
 
+  // Signed out: the Home Screen widgets stop showing the last person's day.
+  useEffect(() => {
+    if (state.status === 'signed-out') void clearWidgets();
+  }, [state.status]);
+
   if (state.status === 'loading') return null;
   // Not "in" until the sign-in portal has finished playing.
   const isSignedIn = state.status === 'signed-in' && portal === 'idle';
@@ -61,7 +72,7 @@ function RootNavigator() {
         headerStyle: { backgroundColor: colors.backgroundRaised },
         headerTintColor: colors.text,
         headerTitleStyle: { fontFamily: fonts.semibold },
-        contentStyle: { backgroundColor: colors.background },
+        contentStyle: { backgroundColor: BEHIND },
       }}>
       {/* Every launch opens on Start, in the (auth) group. Once "Start
           Journey" is tapped, the router moves to the first screen now
@@ -115,4 +126,4 @@ export default function RootLayout() {
   );
 }
 
-const rootStyles = StyleSheet.create({ root: { flex: 1 } });
+const rootStyles = StyleSheet.create({ root: { flex: 1, backgroundColor: BEHIND } });

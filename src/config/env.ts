@@ -1,5 +1,5 @@
 import Constants from 'expo-constants';
-import { Platform } from 'react-native';
+import { Platform, TurboModuleRegistry, type TurboModule } from 'react-native';
 
 /** The production API on Cloud Run (see ksetaria-api/.github/workflows/deploy.yml). */
 export const PRODUCTION_API_URL = 'https://quextoria-api-45030904551.asia-southeast1.run.app';
@@ -7,17 +7,35 @@ export const PRODUCTION_API_URL = 'https://quextoria-api-45030904551.asia-southe
 /** The API started with `npm run dev` in ksetaria-api. */
 const LOCAL_API_PORT = 5176;
 
+interface SourceCodeModule extends TurboModule {
+  getConstants(): { scriptURL?: string };
+}
+
+/**
+ * The host Metro serves this app from. Expo's `hostUri` has it in Expo Go, but
+ * is empty in a development build whose dev launcher shares no manifest, so
+ * fall back to the URL the JavaScript bundle was loaded from.
+ */
+function devServerHostname(): string | undefined {
+  const hostUri = Constants.expoConfig?.hostUri;
+  if (hostUri) return hostUri.split(':')[0];
+
+  const scriptURL =
+    TurboModuleRegistry.get<SourceCodeModule>('SourceCode')?.getConstants().scriptURL;
+  return scriptURL?.match(/^https?:\/\/([^:/]+)/)?.[1];
+}
+
 /**
  * Where the local API is reachable from the device running the app.
  *
  * The iOS Simulator shares the Mac's network, so localhost works. The Android
- * emulator sees the Mac at 10.0.2.2. A physical phone on Expo Go needs the
- * Mac's LAN address, which Expo already knows as the dev server's host.
+ * emulator sees the Mac at 10.0.2.2. A physical phone needs the Mac's
+ * LAN address, which is the dev server's host.
  */
 function localApiUrl(): string {
   if (Platform.OS === 'web') return `http://localhost:${LOCAL_API_PORT}`;
 
-  const devServerHost = Constants.expoConfig?.hostUri?.split(':')[0];
+  const devServerHost = devServerHostname();
   const isLanHost = devServerHost && !['localhost', '127.0.0.1'].includes(devServerHost);
 
   if (Platform.OS === 'android') {

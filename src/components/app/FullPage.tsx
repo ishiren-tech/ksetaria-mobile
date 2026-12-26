@@ -4,14 +4,15 @@ import {
   KeyboardAvoidingView,
   Modal,
   Platform,
-  Pressable,
   StyleSheet,
   View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Pressable } from '@/components/Pressable';
 import { Icon } from '@/components/ui';
 import { useTheme, useThemedStyles } from '@/lib/themeContext';
 import type { Palette } from '@/theme';
@@ -31,17 +32,20 @@ export const PAGE_BANNER_HEIGHT = 136;
 export function FullPageModal({
   visible,
   onClose,
+  animation = 'slide',
   children,
 }: {
   visible: boolean;
   onClose: () => void;
+  /** 'none': the page brings itself in (Focus fades in around the familiar's flight). */
+  animation?: 'slide' | 'none';
   children: ReactNode;
 }) {
   return (
     <Modal
       visible={visible}
       transparent
-      animationType="slide"
+      animationType={animation}
       statusBarTranslucent
       onRequestClose={onClose}>
       {children}
@@ -53,20 +57,33 @@ export function FullPageModal({
 export function FullPageScreen({
   label,
   actions,
+  shown,
+  backdrop = 'page',
   children,
 }: {
   label: string;
   /** Icon buttons at the top right, the close button last. */
   actions: ReactNode;
+  /** How far the frost and the buttons have faded in, 0 to 1, when the page fades itself. */
+  shown?: SharedValue<number>;
+  /** 'chat': the chat's backdrop instead, the app blurred harder under a light veil. */
+  backdrop?: 'page' | 'chat';
   children: ReactNode;
 }) {
   const palette = useTheme();
   const styles = useThemedStyles(makeStyles);
   const insets = useSafeAreaInsets();
+  const fade = useAnimatedStyle(() => ({ opacity: shown ? shown.value : 1 }));
   return (
     <View style={styles.page}>
-      <BlurView style={StyleSheet.absoluteFill} intensity={40} tint={palette.blurTint} />
-      <View style={[StyleSheet.absoluteFill, styles.frost]} pointerEvents="none" />
+      <Animated.View style={[StyleSheet.absoluteFill, fade]} pointerEvents="none">
+        <BlurView
+          style={StyleSheet.absoluteFill}
+          intensity={backdrop === 'chat' ? 50 : 40}
+          tint={palette.blurTint}
+        />
+        <View style={[StyleSheet.absoluteFill, backdrop === 'chat' ? styles.veil : styles.frost]} />
+      </Animated.View>
       {/* Edge to edge: the banner runs up behind the status bar, and the page
           scrolls on behind the home indicator (see usePageBottomPadding). */}
       <KeyboardAvoidingView
@@ -75,7 +92,9 @@ export function FullPageScreen({
         pointerEvents="box-none">
         <View style={styles.flex} accessibilityViewIsModal accessibilityLabel={label}>
           {children}
-          <View style={[styles.actions, { top: insets.top + 12 }]}>{actions}</View>
+          <Animated.View style={[styles.actions, { top: insets.top + 12 }, fade]}>
+            {actions}
+          </Animated.View>
         </View>
       </KeyboardAvoidingView>
     </View>
@@ -150,6 +169,8 @@ const makeStyles = (palette: Palette) => {
         ? 'linear-gradient(180deg, rgba(248, 250, 252, 0.7) 0%, rgba(241, 245, 249, 0.78) 55%, rgba(226, 232, 240, 0.86) 100%)'
         : 'linear-gradient(180deg, rgba(30, 33, 48, 0.55) 0%, rgba(18, 20, 30, 0.62) 55%, rgba(10, 11, 18, 0.72) 100%)',
     },
+    // The chat's veil (FamiliarChat's dim).
+    veil: { backgroundColor: light ? 'rgba(248, 250, 252, 0.55)' : 'rgba(4, 5, 10, 0.35)' },
     actions: { position: 'absolute', right: 12, flexDirection: 'row', gap: 4 },
     headerIcon: {
       width: 34,

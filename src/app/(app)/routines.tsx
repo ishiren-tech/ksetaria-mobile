@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   FadeInDown,
@@ -10,10 +10,16 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { Pressable } from '@/components/Pressable';
 import { useSignedInUser } from '@/auth/AuthProvider';
 import { AppPage } from '@/components/app/AppPage';
 import { HeaderAddButton, SearchField } from '@/components/app/HeaderControls';
-import { RoutineCard, type RoutineCardMode } from '@/components/routines/RoutineCard';
+import { SwipeActions, rowToolActions, type SwipeAction } from '@/components/app/SwipeActions';
+import {
+  RoutineCard,
+  askToDeleteRoutine,
+  type RoutineCardMode,
+} from '@/components/routines/RoutineCard';
 import { Icon, Text } from '@/components/ui';
 import { listItemEntering } from '@/lib/listAnimation';
 import { useDeleteRoutine, useRoutines, useSaveRoutine } from '@/lib/queries';
@@ -29,6 +35,7 @@ import {
   hasRoutinesAccess,
   routineMatchesSearch,
   routineRowTone,
+  routineValuesFromRoutine,
   toRoutinePayload,
   toRoutineRows,
   type Routine,
@@ -36,6 +43,7 @@ import {
   type RoutineRow,
   type RoutineTypeValue,
 } from '@/lib/routines';
+import { usePullToRefresh } from '@/lib/usePullToRefresh';
 import { fonts, type Palette } from '@/theme';
 import { useTheme, useThemedStyles } from '@/lib/themeContext';
 
@@ -43,9 +51,9 @@ import { useTheme, useThemedStyles } from '@/lib/themeContext';
  * Routines, after ksetaria-web's RoutinesPage at phone width (shared and noir
  * routines.css, max-width 640px): search and a square "+" in the header, then
  * the four cadences stacked, each folded to its title and count until tapped,
- * its arrow on the right. A column's rows run in blocks (a weekday, a date, a month, a
- * part of the day), coloured down their left edge. Free accounts see why the
- * page is locked instead.
+ * its arrow on the right. Each routine is a row of its own, coloured down its
+ * left edge by its weekday, date, month or part of the day, and swiped left for
+ * Edit, Duplicate and Delete. Free accounts see why the page is locked instead.
  */
 
 type ColumnProps = (typeof ROUTINE_COLUMNS)[number];
@@ -72,7 +80,11 @@ export default function RoutinesScreen() {
     routine: Routine | null;
   }>({ open: false, mode: 'add', type: RoutineType.Daily, routine: null });
 
+  // The one routine whose swipe tools are open, if any, across all four columns.
+  const [swipedId, setSwipedId] = useState<string | null>(null);
+
   const routinesQuery = useRoutines();
+  const pullToRefresh = usePullToRefresh(routinesQuery.refetch);
   const save = useSaveRoutine();
   const remove = useDeleteRoutine();
 
@@ -89,6 +101,27 @@ export default function RoutinesScreen() {
     await save.mutateAsync({
       id: card.mode === 'edit' ? card.routine?.id : undefined,
       payload: toRoutinePayload(values),
+    });
+  }
+
+  async function duplicate(routine: Routine) {
+    try {
+      // Saved as if it were entered again by hand.
+      await save.mutateAsync({ payload: toRoutinePayload(routineValuesFromRoutine(routine)) });
+    } catch (error) {
+      Alert.alert(
+        'Could not duplicate the routine',
+        error instanceof Error ? error.message : 'Please try again.'
+      );
+    }
+  }
+
+  /** Swiped left, as in Daily Logs: edit, duplicate or delete without opening it. */
+  function swipeActions(routine: Routine): SwipeAction[] {
+    return rowToolActions({
+      onEdit: () => setCard({ open: true, mode: 'edit', type: routine.type, routine }),
+      onDuplicate: () => void duplicate(routine),
+      onDelete: () => askToDeleteRoutine(routine, () => remove.mutate(routine.id)),
     });
   }
 
@@ -110,6 +143,7 @@ export default function RoutinesScreen() {
         routines={byType.get(column.type) ?? []}
         emptyMessage={search.trim() ? 'No matches.' : column.emptyMessage}
         onSelect={(routine) => setCard({ open: true, mode: 'view', type: routine.type, routine })}
+        swipe={{ openId: swipedId, setOpenId: setSwipedId, actionsFor: swipeActions }}
       />
     ));
   }
@@ -135,13 +169,10 @@ export default function RoutinesScreen() {
         contentContainerStyle={[styles.page, !canUseRoutines && styles.pageCentered]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
+        onScrollBeginDrag={() => setSwipedId(null)}
         refreshControl={
           canUseRoutines ? (
-            <RefreshControl
-              refreshing={routinesQuery.isRefetching}
-              onRefresh={() => void routinesQuery.refetch()}
-              tintColor={palette.textMuted}
-            />
+            <RefreshControl {...pullToRefresh} tintColor={palette.textMuted} />
           ) : undefined
         }>
         {body()}
@@ -193,12 +224,14 @@ function RoutineColumn({
   routines,
   emptyMessage,
   onSelect,
+  swipe,
 }: {
   column: ColumnProps;
   index: number;
   routines: Routine[];
   emptyMessage: string;
   onSelect: (routine: Routine) => void;
+  swipe: RowSwipe;
 }) {
   const palette = useTheme();
   const light = palette.name === 'light';
@@ -243,11 +276,18 @@ function RoutineColumn({
           style={({ pressed }) => [styles.toggle, pressed && styles.togglePressed]}>
           <Text style={styles.columnTitle}>{column.label} Routines</Text>
           {collapsed ? (
-            <Text style={[styles.count, { backgroundColor: tone.soft }]}>{routines.length}</Text>
+            <Text
+              style={[
+                styles.count,
+                light
+                  ? { borderColor: tone.color }
+                  : { borderColor: tone.light, color: tone.light },
+              ]}>
+              {routines.length}
+            </Text>
           ) : null}
           <Animated.View
             style={{
-              marginLeft: 'auto',
               transform: [{ rotate: collapsed ? '-90deg' : '0deg' }],
               transitionProperty: 'transform',
               transitionDuration: reduceMotion ? 0 : FOLD_MS,
@@ -283,6 +323,7 @@ function RoutineColumn({
                     dayWidth={DAY_WIDTH[column.type] ?? 0}
                     fallbackTone={tone.color}
                     onPress={() => onSelect(row.routine)}
+                    swipe={swipe}
                   />
                 ))}
               </View>
@@ -294,6 +335,13 @@ function RoutineColumn({
   );
 }
 
+/** The rows' swipe tools; one row open at a time. */
+type RowSwipe = {
+  openId: string | null;
+  setOpenId: (update: (current: string | null) => string | null) => void;
+  actionsFor: (routine: Routine) => SwipeAction[];
+};
+
 /** One line: when, then what, then whether it makes a task or a reminder. */
 function RoutineItem({
   row,
@@ -301,79 +349,86 @@ function RoutineItem({
   dayWidth,
   fallbackTone,
   onPress,
+  swipe,
 }: {
   row: RoutineRow;
   index: number;
   dayWidth: number;
   fallbackTone: string;
   onPress: () => void;
+  swipe: RowSwipe;
 }) {
   const palette = useTheme();
   const light = palette.name === 'light';
   const styles = useThemedStyles(makeStyles);
-  const { routine, day, time, isGroupStart, isGroupEnd, isDayRepeated } = row;
+  const { routine, day, time } = row;
+  const isOpen = swipe.openId === routine.id;
   const tone = routineRowTone(routine, fallbackTone);
   const remind = routine.reminderId ? describeRoutineRemind(routine) : '';
 
   return (
-    <Animated.View
-      entering={listItemEntering(index)}
-      style={isGroupStart && index > 0 ? styles.groupStart : undefined}>
-      <Pressable
-        onPress={onPress}
-        accessibilityRole="button"
-        accessibilityLabel={[day, time, routine.name, remind && `Reminder at ${remind}`]
-          .filter(Boolean)
-          .join(', ')}
-        style={({ pressed }) => [
-          styles.item,
-          { borderLeftColor: tone },
-          !isGroupStart && styles.itemJoinedAbove,
-          !isGroupEnd && styles.itemJoinedBelow,
-          pressed && styles.itemPressed,
-        ]}>
-        {dayWidth ? (
-          <Text style={[styles.when, { width: dayWidth, color: tone }]}>
-            {isDayRepeated ? '' : day}
+    <Animated.View entering={listItemEntering(index)}>
+      <SwipeActions
+        actions={swipe.actionsFor(routine)}
+        open={isOpen}
+        onOpenChange={(next) =>
+          swipe.setOpenId((current) =>
+            next ? routine.id : current === routine.id ? null : current
+          )
+        }>
+        <Pressable
+          // A tap on an open row only closes it.
+          onPress={isOpen ? () => swipe.setOpenId(() => null) : onPress}
+          accessibilityRole="button"
+          accessibilityLabel={[day, time, routine.name, remind && `Reminder at ${remind}`]
+            .filter(Boolean)
+            .join(', ')}
+          style={({ pressed }) => [
+            styles.item,
+            { borderLeftColor: tone },
+            pressed && styles.itemPressed,
+          ]}>
+          {dayWidth ? (
+            <Text style={[styles.when, { width: dayWidth, color: tone }]}>{day}</Text>
+          ) : null}
+          <Text style={[styles.when, styles.time, { color: tone }]}>{time}</Text>
+          <Text style={styles.name} numberOfLines={1}>
+            {routine.name}
           </Text>
-        ) : null}
-        <Text style={[styles.when, styles.time, { color: tone }]}>{time}</Text>
-        <Text style={styles.name} numberOfLines={1}>
-          {routine.name}
-        </Text>
-        {routine.hasTask || remind ? (
-          <View style={styles.icons}>
-            {routine.hasTask ? (
-              <Icon
-                ios="checklist"
-                android="checklist"
-                size={14}
-                color={
-                  light
-                    ? 'rgba(51, 65, 85, 0.72)'
-                    : light
+          {routine.hasTask || remind ? (
+            <View style={styles.icons}>
+              {routine.hasTask ? (
+                <Icon
+                  ios="checklist"
+                  android="checklist"
+                  size={14}
+                  color={
+                    light
                       ? 'rgba(51, 65, 85, 0.72)'
-                      : 'rgba(226, 232, 240, 0.72)'
-                }
-              />
-            ) : null}
-            {remind ? (
-              <Icon
-                ios="bell"
-                android="notifications"
-                size={14}
-                color={
-                  light
-                    ? 'rgba(51, 65, 85, 0.72)'
-                    : light
+                      : light
+                        ? 'rgba(51, 65, 85, 0.72)'
+                        : 'rgba(226, 232, 240, 0.72)'
+                  }
+                />
+              ) : null}
+              {remind ? (
+                <Icon
+                  ios="bell"
+                  android="notifications"
+                  size={14}
+                  color={
+                    light
                       ? 'rgba(51, 65, 85, 0.72)'
-                      : 'rgba(226, 232, 240, 0.72)'
-                }
-              />
-            ) : null}
-          </View>
-        ) : null}
-      </Pressable>
+                      : light
+                        ? 'rgba(51, 65, 85, 0.72)'
+                        : 'rgba(226, 232, 240, 0.72)'
+                  }
+                />
+              ) : null}
+            </View>
+          ) : null}
+        </Pressable>
+      </SwipeActions>
     </Animated.View>
   );
 }
@@ -448,22 +503,29 @@ const makeStyles = (palette: Palette) => {
       flex: 1,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 7,
+      gap: 12,
       minHeight: 39,
       borderRadius: 10,
     },
     togglePressed: { opacity: 0.8 },
-    columnTitle: { fontFamily: fonts.bold, fontSize: 16, color: light ? '#1e293b' : '#ffffff' },
+    columnTitle: {
+      flex: 1,
+      fontFamily: fonts.bold,
+      fontSize: 16,
+      color: light ? '#1e293b' : '#ffffff',
+    },
+    // At the right and one width, so the columns' counts line up.
     count: {
-      minWidth: 28,
-      overflow: 'hidden',
-      paddingVertical: 4,
-      paddingHorizontal: 8.5,
+      minWidth: 38,
+      borderWidth: 1.5,
+      paddingVertical: 3,
+      paddingHorizontal: 6,
       borderRadius: 999,
       textAlign: 'center',
-      fontFamily: fonts.medium,
-      fontSize: 14.5,
+      fontFamily: fonts.semibold,
+      fontSize: 14,
       lineHeight: 18,
+      fontVariant: ['tabular-nums'],
       color: palette.text,
     },
 
@@ -477,8 +539,8 @@ const makeStyles = (palette: Palette) => {
     },
     emptyMessage: { fontFamily: fonts.regular, fontSize: 15, color: palette.text },
 
-    list: { paddingHorizontal: 16, paddingBottom: 16 },
-    groupStart: { marginTop: 12 },
+    // Each routine a row of its own.
+    list: { gap: 8, paddingHorizontal: 16, paddingBottom: 16 },
     item: {
       flexDirection: 'row',
       alignItems: 'baseline',
@@ -490,8 +552,6 @@ const makeStyles = (palette: Palette) => {
       borderColor: light ? 'rgba(15, 23, 42, 0.068)' : 'rgba(255, 255, 255, 0.08)',
       backgroundColor: light ? 'rgba(15, 23, 42, 0.034)' : 'rgba(255, 255, 255, 0.04)',
     },
-    itemJoinedAbove: { borderTopWidth: 0, borderTopLeftRadius: 0, borderTopRightRadius: 0 },
-    itemJoinedBelow: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
     itemPressed: {
       backgroundColor: light ? 'rgba(15, 23, 42, 0.068)' : 'rgba(255, 255, 255, 0.08)',
     },

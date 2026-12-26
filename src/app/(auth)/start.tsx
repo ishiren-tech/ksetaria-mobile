@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useRef, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, {
   Easing,
   interpolate,
@@ -25,6 +25,7 @@ import Svg, {
   Stop,
 } from 'react-native-svg';
 
+import { Pressable } from '@/components/Pressable';
 import { useAuth } from '@/auth/AuthProvider';
 import { DiveExit } from '@/components/auth/AuthUi';
 import { PRIMARY_BUTTON_FACE } from '@/components/auth/authTheme';

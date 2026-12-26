@@ -2,7 +2,6 @@ import { BlurView } from 'expo-blur';
 import { useRef, useState, type ComponentRef } from 'react';
 import {
   Modal,
-  Pressable,
   ScrollView,
   StyleSheet,
   TextInput,
@@ -12,6 +11,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 
+import { Pressable } from '@/components/Pressable';
 import { Icon, Text } from '@/components/ui';
 import { INBOX_BADGE_MAX } from '@/lib/inbox';
 import { useTheme, useThemedStyles } from '@/lib/themeContext';

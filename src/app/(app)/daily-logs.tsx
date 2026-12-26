@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 
 import { AppPage } from '@/components/app/AppPage';
-import type { SwipeAction } from '@/components/app/SwipeActions';
+import { rowToolActions, type SwipeAction } from '@/components/app/SwipeActions';
 import {
   HeaderAddButton,
   SearchField,
@@ -22,25 +22,34 @@ import {
   type DailyLogCardMode,
 } from '@/components/dailyLogs/DailyLogCard';
 import {
+  DAILY_LOG_GAP,
   DailyLogDragGhost,
+  DailyLogSlide,
   DraggableDailyLogRow,
-  useDailyLogDateDrag,
-} from '@/components/dailyLogs/useDailyLogDateDrag';
+  useDailyLogDrag,
+} from '@/components/dailyLogs/useDailyLogDrag';
 import { Icon, Text } from '@/components/ui';
 import {
   PRIORITY_OPTIONS,
   PriorityLabel,
   STATUS_OPTIONS,
   StatusLabel,
-  compareDailyLogs,
   dailyLogMatchesSearch,
+  duplicatePayload,
   formatDueDateLine,
-  movedToDatePayload,
+  moveDailyLogInList,
   toPayload,
+  type DailyLogDrop,
   type DailyLogFormValues,
 } from '@/lib/dailyLogs';
-import { useDailyLogList, useDeleteDailyLog, useSaveDailyLog } from '@/lib/queries';
+import {
+  useDailyLogList,
+  useDeleteDailyLog,
+  useMoveDailyLog,
+  useSaveDailyLog,
+} from '@/lib/queries';
 import type { DailyLog, DailyLogCategory } from '@/lib/types';
+import { usePullToRefresh } from '@/lib/usePullToRefresh';
 import { fonts, type Palette } from '@/theme';
 import { useTheme, useThemedStyles } from '@/lib/themeContext';
 
@@ -54,8 +63,8 @@ import { useTheme, useThemedStyles } from '@/lib/themeContext';
  *    opens Task Details;
  *  - "Deleted" in the status list swaps in the logs that were deleted, read
  *    only; and while searching, every month is searched, not just one;
- *  - a log held for a moment can be dragged onto another date to move it
- *    there, as on the web (useDailyLogDateDrag).
+ *  - a log held for a moment can be dragged to another place in its date's
+ *    list, or in another date's (useDailyLogDrag).
  */
 
 type CategoryFilter = 'all' | 'work' | 'school' | 'personal';
@@ -121,9 +130,9 @@ export default function DailyLogsScreen() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>('all');
   const [card, setCard] = useState(CARD_CLOSED);
-  // Logs dropped on another date, shown there while the move saves.
-  const [moves, setMoves] = useState<Record<string, string>>({});
-  const isMoving = Object.keys(moves).length > 0;
+  // The log just dropped somewhere, shown there while the move saves.
+  const [moving, setMoving] = useState<{ id: string; drop: DailyLogDrop } | null>(null);
+  const isMoving = moving != null;
   // The one log whose swipe actions are open, if any.
   const [swipedId, setSwipedId] = useState<string | null>(null);
 
@@ -138,16 +147,15 @@ export default function DailyLogsScreen() {
     month: isSearching ? null : month,
     deleted: isDeletedView,
   });
+  const pullToRefresh = usePullToRefresh(listQuery.refetch);
   const save = useSaveDailyLog();
+  const move = useMoveDailyLog();
   const remove = useDeleteDailyLog();
 
   const sourceRows = useMemo(() => {
     const logs = listQuery.data ?? [];
-    if (!isMoving) return logs;
-    return logs
-      .map((log) => (moves[log.id] ? { ...log, date: moves[log.id] } : log))
-      .sort(compareDailyLogs);
-  }, [listQuery.data, moves, isMoving]);
+    return (moving && moveDailyLogInList(logs, moving.id, moving.drop)) ?? logs;
+  }, [listQuery.data, moving]);
   const rows = useMemo(
     () =>
       sourceRows.filter((log) => {
@@ -202,33 +210,31 @@ export default function DailyLogsScreen() {
   }
 
   // Moved at once, put back if the save fails, as the web does.
-  async function handleDropDate(log: DailyLog, date: string) {
-    setMoves((current) => ({ ...current, [log.id]: date }));
+  async function handleDrop(log: DailyLog, drop: DailyLogDrop) {
+    setMoving({ id: log.id, drop });
     try {
-      await save.mutateAsync({
-        id: log.id,
-        payload: movedToDatePayload(log, date),
-      });
+      await move.mutateAsync({ id: log.id, drop });
     } catch (error) {
       Alert.alert(
         'Could not move the task',
         error instanceof Error ? error.message : 'Please try again.'
       );
     } finally {
-      setMoves(({ [log.id]: _moved, ...rest }) => rest);
+      setMoving(null);
     }
   }
 
-  const drag = useDailyLogDateDrag({
+  const drag = useDailyLogDrag({
     // Deleted logs are read only; one move saves at a time.
     enabled: !isDeletedView && !isMoving,
-    onDropDate: (log, date) => void handleDropDate(log, date),
+    rows,
+    onDrop: (log, drop) => void handleDrop(log, drop),
   });
-  const { attachArea, attachList, listProps, registerDate, dropDate, draggingId } = drag;
+  const { attachArea, attachList, listProps, registerDate, drop, draggingId } = drag;
 
   async function handleDuplicate(log: DailyLog) {
     try {
-      await save.mutateAsync({ payload: movedToDatePayload(log, log.date) });
+      await save.mutateAsync({ payload: duplicatePayload(log) });
     } catch (error) {
       Alert.alert(
         'Could not duplicate the task',
@@ -237,34 +243,13 @@ export default function DailyLogsScreen() {
     }
   }
 
-  /** Swiped left, as in Notes: edit, duplicate or delete without opening the log. */
+  /** Swiped left: edit, duplicate or delete without opening the log. */
   function swipeActions(log: DailyLog): SwipeAction[] {
-    return [
-      {
-        key: 'edit',
-        label: 'Edit',
-        ios: 'pencil',
-        android: 'edit',
-        color: '#a1a1aa',
-        onPress: () => setCard({ mode: 'edit', log }),
-      },
-      {
-        key: 'duplicate',
-        label: 'Duplicate',
-        ios: 'plus.square.on.square',
-        android: 'content_copy',
-        color: '#38bdf8',
-        onPress: () => void handleDuplicate(log),
-      },
-      {
-        key: 'delete',
-        label: 'Delete',
-        ios: 'trash.fill',
-        android: 'delete',
-        color: '#f87171',
-        onPress: () => handleDelete(log),
-      },
-    ];
+    return rowToolActions({
+      onEdit: () => setCard({ mode: 'edit', log }),
+      onDuplicate: () => void handleDuplicate(log),
+      onDelete: () => handleDelete(log),
+    });
   }
 
   function handleDelete(log: DailyLog) {
@@ -346,13 +331,15 @@ export default function DailyLogsScreen() {
               // Scrolling closes an open row, as in Notes.
               onScrollBeginDrag={() => setSwipedId(null)}
               sections={sections}
-              extraData={[draggingId, dropDate, isDeletedView, isMoving, swipedId]}
+              extraData={[draggingId, drop, isDeletedView, isMoving, swipedId]}
               keyExtractor={(log) => log.id}
               renderSectionHeader={({ section }) => (
                 <View ref={registerDate(section.key)} style={styles.dateHeadingRow}>
-                  <Text style={styles.dateHeading} accessibilityRole="header">
-                    {section.title}
-                  </Text>
+                  <DailyLogSlide drag={drag} by={drag.slideOf(section.key)}>
+                    <Text style={styles.dateHeading} accessibilityRole="header">
+                      {section.title}
+                    </Text>
+                  </DailyLogSlide>
                 </View>
               )}
               renderItem={({ item }) => (
@@ -379,13 +366,7 @@ export default function DailyLogsScreen() {
               stickySectionHeadersEnabled={false}
               contentContainerStyle={styles.list}
               ListEmptyComponent={<EmptyState message={emptyMessage} />}
-              refreshControl={
-                <RefreshControl
-                  refreshing={listQuery.isRefetching}
-                  onRefresh={() => void listQuery.refetch()}
-                  tintColor={palette.textMuted}
-                />
-              }
+              refreshControl={<RefreshControl {...pullToRefresh} tintColor={palette.textMuted} />}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
             />
@@ -446,8 +427,7 @@ const makeStyles = (palette: Palette) => {
     filterRow: { flexDirection: 'row', gap: 6 },
     body: { flex: 1, padding: 16, gap: 12 },
     error: { fontFamily: fonts.regular, fontSize: 13, color: light ? '#dc2626' : '#fca5a5' },
-    list: { gap: 8, paddingBottom: 96 },
-    // The heading's row takes drops for its date too; only its logs light up.
+    list: { gap: DAILY_LOG_GAP, paddingBottom: 96 },
     dateHeadingRow: {
       marginTop: 4,
       marginBottom: -4,

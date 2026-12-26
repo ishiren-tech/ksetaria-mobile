@@ -1,4 +1,5 @@
 import { BlurView } from 'expo-blur';
+import { usePathname } from 'expo-router';
 import {
   createContext,
   useCallback,
@@ -8,7 +9,7 @@ import {
   type ComponentProps,
   type ReactNode,
 } from 'react';
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   interpolate,
@@ -20,27 +21,35 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { Pressable } from '@/components/Pressable';
+import { tapHaptic } from '@/lib/haptics';
 import { ThemeProvider, useTheme, useThemedStyles } from '@/lib/themeContext';
 import type { Palette } from '@/theme';
 
+import { ArrivalVeil } from './ArrivalVeil';
 import { WaveBackground } from './WaveBackground';
 import type { FooterKey } from './nav';
 import { ProfilePopup } from './ProfilePopup';
 import { SidebarMenu } from './SidebarMenu';
+import { SparkLauncher } from './SparkLauncher';
 import { SettingsCard } from '@/components/settings/SettingsCard';
 import { SubscriptionCard } from '@/components/subscription/SubscriptionCard';
 import { WelcomeMessageGate } from '@/components/welcome/WelcomeMessage';
 import { useSignedInUser } from '@/auth/AuthProvider';
 import { FamiliarChatProvider } from '@/components/familiar/FamiliarChatProvider';
 import { FamiliarLauncher } from '@/components/familiar/FamiliarLauncher';
+import { FocusCard } from '@/components/focus/FocusCard';
+import { FocusLauncher } from '@/components/focus/FocusLauncher';
+import { FocusProvider } from '@/components/focus/FocusProvider';
 import { hasFamiliarAccess } from '@/lib/familiar';
 import { ReminderAlarmGate } from '@/components/reminders/ReminderAlarm';
+import { useWidgetSync } from '@/widgets/sync';
 
 /*
  * Everything around the signed-in pages, after ksetaria-web's SidebarShell at
  * its mobile width: the user's theme (ThemeProvider), the aurora background, the side drawer that the
  * page slides aside to show (as in the Facebook app), and the cards the drawer opens (Profile, Settings,
- * Adventurer Pass). Pages open the drawer through useAppShell().
+ * Adventurer Pass) and Focus, opened from its button by the familiar chat's. Pages open the drawer through useAppShell().
  */
 
 type CardKey = Exclude<FooterKey, 'sign-out'>;
@@ -68,6 +77,8 @@ const EDGE = 16;
 const drawerWidth = (screenWidth: number) => Math.min(screenWidth * 0.84, 300);
 
 export function AppShell({ children }: { children: ReactNode }) {
+  // Today's tasks and reminders, out to the Home Screen widgets.
+  useWidgetSync();
   return (
     <ThemeProvider>
       <ThemedShell>{children}</ThemedShell>
@@ -107,6 +118,8 @@ function ThemedShell({ children }: { children: ReactNode }) {
   const [card, setCard] = useState<CardKey | null>(null);
   const menuWidth = drawerWidth(width);
   const { user } = useSignedInUser();
+  // The Focus timer's and spark's buttons are Home's alone.
+  const onHome = usePathname() === '/';
 
   // How far open the sidebar is, 0 to 1. It is moved on the UI thread from
   // the moment it is asked, so a page rendering at the same time (picked from
@@ -134,6 +147,10 @@ function ThemedShell({ children }: { children: ReactNode }) {
     'worklet';
     progress.set(Math.min(Math.max(dragStart.get() + event.translationX / menuWidth, 0), 1));
   };
+  const settleMenu = (next: boolean) => {
+    if (next !== menuOpen) tapHaptic();
+    setMenuOpen(next);
+  };
   const dragEnd = (event: { velocityX: number }) => {
     'worklet';
     const open =
@@ -141,7 +158,7 @@ function ThemedShell({ children }: { children: ReactNode }) {
     progress.set(
       withSpring(open ? 1 : 0, { ...SLIDE_SPRING, velocity: event.velocityX / menuWidth })
     );
-    scheduleOnRN(setMenuOpen, open);
+    scheduleOnRN(settleMenu, open);
   };
   // From the page's left edge, to open it.
   const edgeDrag = usePanGesture({
@@ -175,66 +192,74 @@ function ThemedShell({ children }: { children: ReactNode }) {
   return (
     <AppShellContext.Provider value={value}>
       <FamiliarChatProvider>
-        <View style={styles.screen}>
-          {/* The sidebar lies underneath the page, uncovered as the page slides
+        <FocusProvider>
+          <View style={styles.screen}>
+            {/* The sidebar lies underneath the page, uncovered as the page slides
               right (as in the Facebook app); it drifts in a little as it shows. */}
-          <Animated.View
-            pointerEvents={menuOpen ? 'auto' : 'none'}
-            style={[styles.drawer, { width: menuWidth }, drawerStyle]}>
-            <SidebarMenu
-              onClose={closeMenu}
-              onOpenProfile={() => setProfileOpen(true)}
-              onOpenCard={setCard}
-            />
-          </Animated.View>
+            <Animated.View
+              pointerEvents={menuOpen ? 'auto' : 'none'}
+              style={[styles.drawer, { width: menuWidth }, drawerStyle]}>
+              <SidebarMenu
+                onClose={closeMenu}
+                onOpenProfile={() => setProfileOpen(true)}
+                onOpenCard={setCard}
+              />
+            </Animated.View>
 
-          {/* The page, pushed aside to show the sidebar. */}
-          <Animated.View style={[styles.page, pageStyle]}>
-            <WaveBackground />
-            {/* Every page lies on one frosted sheet over the background, as Home's
+            {/* The page, pushed aside to show the sidebar. */}
+            <Animated.View style={[styles.page, pageStyle]}>
+              <WaveBackground />
+              {/* Every page lies on one frosted sheet over the background, as Home's
                 dashboard does. It is the shell's, drawn once, rather than each
                 page's, so there is one blur to move and none to swap. */}
-            <BlurView style={StyleSheet.absoluteFill} intensity={20} tint={palette.blurTint} />
-            <View style={[StyleSheet.absoluteFill, styles.sheet]} pointerEvents="none" />
-            {children}
+              <BlurView style={StyleSheet.absoluteFill} intensity={20} tint={palette.blurTint} />
+              <View style={[StyleSheet.absoluteFill, styles.sheet]} pointerEvents="none" />
+              {children}
 
-            {/* The familiar chat's orb, on every page, for Pro and above. */}
-            {hasFamiliarAccess(user.subscription) ? <FamiliarLauncher /> : null}
+              {/* The familiar chat's orb, on every page, for Pro and above, and
+                on Home the Focus timer's to its left and the spark's to its right. */}
+              {hasFamiliarAccess(user.subscription) ? <FamiliarLauncher /> : null}
+              {onHome ? <FocusLauncher /> : null}
+              {onHome ? <SparkLauncher /> : null}
 
-            {/* Pushed aside, the page blurs and dims; a tap on what shows of it slides it back. */}
-            <GestureDetector gesture={shadeDrag}>
-              <Animated.View
-                pointerEvents={menuOpen ? 'auto' : 'none'}
-                style={[StyleSheet.absoluteFill, styles.pageShade, shadeStyle]}>
-                {/* Blurred, and cut off square at the page's edge. */}
-                <ShadeBlur progress={progress} tint={palette.blurTint} />
-                <Pressable
-                  style={StyleSheet.absoluteFill}
-                  onPress={closeMenu}
-                  accessibilityRole="button"
-                  accessibilityLabel="Close sidebar menu"
-                />
-              </Animated.View>
-            </GestureDetector>
-
-            {/* A drag to the right from the left edge pulls the sidebar out. */}
-            {menuOpen ? null : (
-              <GestureDetector gesture={edgeDrag}>
-                <View style={styles.edge} />
+              {/* Pushed aside, the page blurs and dims; a tap on what shows of it slides it back. */}
+              <GestureDetector gesture={shadeDrag}>
+                <Animated.View
+                  pointerEvents={menuOpen ? 'auto' : 'none'}
+                  style={[StyleSheet.absoluteFill, styles.pageShade, shadeStyle]}>
+                  {/* Blurred, and cut off square at the page's edge. */}
+                  <ShadeBlur progress={progress} tint={palette.blurTint} />
+                  <Pressable
+                    style={StyleSheet.absoluteFill}
+                    onPress={closeMenu}
+                    accessibilityRole="button"
+                    accessibilityLabel="Close sidebar menu"
+                  />
+                </Animated.View>
               </GestureDetector>
-            )}
-          </Animated.View>
 
-          {/* In-App reminders ring as alarms; this is their screen in the app. */}
-          <ReminderAlarmGate />
+              {/* A drag to the right from the left edge pulls the sidebar out. */}
+              {menuOpen ? null : (
+                <GestureDetector gesture={edgeDrag}>
+                  <View style={styles.edge} />
+                </GestureDetector>
+              )}
+            </Animated.View>
 
-          <ProfilePopup visible={profileOpen} onClose={() => setProfileOpen(false)} />
-          <SettingsCard visible={card === 'settings'} onClose={() => setCard(null)} />
-          <SubscriptionCard visible={card === 'pass'} onClose={() => setCard(null)} />
-          {/* Once, for a new adventurer: the Administrator's greeting, the
+            {/* In-App reminders ring as alarms; this is their screen in the app. */}
+            <ReminderAlarmGate />
+
+            <ProfilePopup visible={profileOpen} onClose={() => setProfileOpen(false)} />
+            <SettingsCard visible={card === 'settings'} onClose={() => setCard(null)} />
+            <SubscriptionCard visible={card === 'pass'} onClose={() => setCard(null)} />
+            {/* Once, for a new adventurer: the Administrator's greeting, the
               avatar creator, then their name. */}
-          <WelcomeMessageGate />
-        </View>
+            <WelcomeMessageGate />
+            <FocusCard />
+            {/* Up out of the portal's black, never the grey page before Home draws. */}
+            <ArrivalVeil />
+          </View>
+        </FocusProvider>
       </FamiliarChatProvider>
     </AppShellContext.Provider>
   );

@@ -2,7 +2,6 @@ import { SymbolView } from 'expo-symbols';
 import type { ComponentProps, ComponentRef, ReactNode, Ref } from 'react';
 import {
   ActivityIndicator,
-  Pressable,
   Text as RNText,
   TextInput,
   View,
@@ -15,6 +14,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 
+import { Pressable } from '@/components/Pressable';
 import { useTheme, useThemedStyles } from '@/lib/themeContext';
 import { fonts, radius, space, type Palette } from '@/theme';
 

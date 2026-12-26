@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
+import { Pressable } from '@/components/Pressable';
 import {
   CardHeading,
   CardRow,
@@ -207,7 +208,6 @@ function FormCard({ mode, routine, type, onClose, onSubmit, onDelete }: Props) {
       error={error}
       footer={
         <GlassCardFooter
-          submitLabel={isEdit ? 'Save Routine' : 'Add Routine'}
           onSubmit={submit}
           onCancel={onClose}
           onDelete={

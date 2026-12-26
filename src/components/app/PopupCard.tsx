@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Pressable } from '@/components/Pressable';
 import { Icon, Text } from '@/components/ui';
 import { fonts, radius, space, type Palette } from '@/theme';
 import { useTheme, useThemedStyles } from '@/lib/themeContext';
