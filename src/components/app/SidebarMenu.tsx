@@ -187,7 +187,8 @@ function MenuItem({
       accessibilityRole="button"
       accessibilityState={{ selected: active }}
       accessibilityLabel={label}
-      style={({ pressed }) => [styles.item, pressed && !active && styles.itemPressed]}>
+      // Nothing shows while it is held: the highlight's glide is the answer to a tap.
+      style={styles.item}>
       <View style={styles.iconSlot}>
         <Icon ios={ios} android={android} size={ICON_SIZE} color={tint} />
       </View>
@@ -254,7 +255,6 @@ const makeStyles = (palette: Palette) => {
       backgroundColor: sidebar.activeBackground,
       boxShadow: `inset 3px 0 0 ${sidebar.indicator}, 0 0 14px rgba(0, 0, 0, ${palette.name === 'light' ? 0.08 : 0.25})`,
     },
-    itemPressed: { backgroundColor: sidebar.pressedBackground },
     pressed: { opacity: 0.8 },
     iconSlot: { width: 20, alignItems: 'center' },
     // Only as wide as its words, so a badge sits right after them.
