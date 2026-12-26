@@ -1,4 +1,4 @@
-import { Stack, ThemeProvider, usePathname, useTheme } from 'expo-router';
+import { Stack, ThemeProvider, useTheme } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
@@ -17,14 +17,14 @@ export default function AuthLayout() {
   const isSignedIn = state.status === 'signed-in';
   // Sign-in stays up through the portal's dive, signed in or not.
   const entering = portal !== 'idle';
-  const frosted = usePathname() !== '/start';
   // The app's theme paints screens dark; here they must let the sky through.
   const theme = useTheme();
   const clearTheme = { ...theme, colors: { ...theme.colors, background: 'transparent' } };
 
   return (
     <View style={styles.screen}>
-      <AuthBackdrop frosted={frosted} />
+      {/* Not by the pathname: after a sign-out the router still says /start. */}
+      <AuthBackdrop frosted={started} />
       <ThemeProvider value={clearTheme}>
         <Stack
           screenOptions={{
