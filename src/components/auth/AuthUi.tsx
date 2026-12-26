@@ -1,5 +1,5 @@
 import { Image, type ImageProps } from 'expo-image';
-import { useContext, useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { Children, useContext, useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import {
   Keyboard,
   Platform,
@@ -406,9 +406,18 @@ export function SecondaryButton({ label, onPress, disabled = false, style }: But
   );
 }
 
-/** Back and the primary action, side by side. */
+/**
+ * Back and the primary action, side by side at the same size. Each fills a
+ * cell of its own: sharing the row themselves, Back's padding made it wider.
+ */
 export function ActionRow({ children }: { children: ReactNode }) {
-  return <View style={styles.actionRow}>{children}</View>;
+  return (
+    <View style={styles.actionRow}>
+      {Children.map(children, (button) => (
+        <View style={styles.actionCell}>{button}</View>
+      ))}
+    </View>
+  );
 }
 
 /** The "or" rule and the Google button under a form. */
@@ -459,7 +468,7 @@ export function TextLink({ label, onPress }: { label: string; onPress: () => voi
   );
 }
 
-/** "Haven't become Ksetarian yet? Sign Up Here!" at the foot of the card. */
+/** "Haven't become Ksetarian yet? Sign Up" at the foot of the card. */
 export function FooterPrompt({
   text,
   linkLabel,
@@ -650,6 +659,7 @@ const styles = StyleSheet.create({
   },
   disabled: { opacity: 0.6 },
   actionRow: { flexDirection: 'row', gap: 14, marginTop: 4 },
+  actionCell: { flex: 1 },
 
   google: { gap: 12, marginTop: 2 },
   dividerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },

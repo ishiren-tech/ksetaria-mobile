@@ -118,7 +118,7 @@ export default function SignInScreen() {
 
         <FooterPrompt
           text="Haven't become Ksetarian yet?"
-          linkLabel="Sign Up Here!"
+          linkLabel="Sign Up"
           onPress={() => leave(() => router.push('/sign-up'))}
         />
       </>

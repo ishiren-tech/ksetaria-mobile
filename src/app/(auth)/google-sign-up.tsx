@@ -107,12 +107,7 @@ export default function GoogleSignUpScreen() {
         </View>
 
         <ActionRow>
-          <SecondaryButton
-            label="Back"
-            onPress={handleBack}
-            disabled={Boolean(busy)}
-            style={styles.half}
-          />
+          <SecondaryButton label="Back" onPress={handleBack} disabled={Boolean(busy)} />
           <PrimaryButton
             label={
               busy === 'checking'
@@ -123,7 +118,6 @@ export default function GoogleSignUpScreen() {
             }
             onPress={handleCreate}
             disabled={Boolean(busy)}
-            style={styles.half}
           />
         </ActionRow>
       </>
@@ -133,5 +127,4 @@ export default function GoogleSignUpScreen() {
 
 const styles = StyleSheet.create({
   question: { gap: 12 },
-  half: { flex: 1 },
 });

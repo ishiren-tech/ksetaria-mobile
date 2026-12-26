@@ -19,6 +19,7 @@ import {
   PrimaryButton,
   Prompt,
   SecondaryButton,
+  Wordmark,
 } from '@/components/auth/AuthUi';
 import { night } from '@/components/auth/authTheme';
 import { useLeavePage } from '@/components/auth/pageFade';
@@ -70,8 +71,9 @@ export default function SignUpScreen() {
           <AccountCreated onSignIn={goToSignIn} />
         ) : (
           <>
-            <CardTitle>Create your Ksetaria account</CardTitle>
-            <CardSubtitle>Stay on top of your day—tasks and reminders in one place.</CardSubtitle>
+            <View style={styles.wordmark}>
+              <Wordmark />
+            </View>
             {stage === 'form' ? (
               <SignUpForm
                 values={values}
@@ -239,12 +241,7 @@ function SignUpForm({
       </Animated.View>
 
       <ActionRow>
-        <SecondaryButton
-          label="Back"
-          onPress={handleBack}
-          disabled={Boolean(busy)}
-          style={styles.half}
-        />
+        <SecondaryButton label="Back" onPress={handleBack} disabled={Boolean(busy)} />
         <PrimaryButton
           label={
             busy === 'checking'
@@ -257,7 +254,6 @@ function SignUpForm({
           }
           onPress={handleContinue}
           disabled={Boolean(busy)}
-          style={styles.half}
         />
       </ActionRow>
 
@@ -271,7 +267,7 @@ function SignUpForm({
         />
       ) : null}
 
-      <FooterPrompt text="Already have an account?" linkLabel="Sign In Here!" onPress={onSignIn} />
+      <FooterPrompt text="Already have an account?" linkLabel="Sign In" onPress={onSignIn} />
     </>
   );
 }
@@ -352,23 +348,17 @@ function CheckEmail({
       </BodyText>
 
       <ActionRow>
-        <SecondaryButton
-          label="Back to sign up"
-          onPress={onBack}
-          disabled={resending}
-          style={styles.half}
-        />
+        <SecondaryButton label="Back to sign up" onPress={onBack} disabled={resending} />
         <PrimaryButton
           label={
             resending ? 'Sending...' : cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend email'
           }
           onPress={handleResend}
           disabled={resending || cooldown > 0}
-          style={styles.half}
         />
       </ActionRow>
 
-      <FooterPrompt text="Already have an account?" linkLabel="Sign In Here!" onPress={onSignIn} />
+      <FooterPrompt text="Already have an account?" linkLabel="Sign In" onPress={onSignIn} />
     </Animated.View>
   );
 }
@@ -392,8 +382,9 @@ function AccountCreated({ onSignIn }: { onSignIn: () => void }) {
 }
 
 const styles = StyleSheet.create({
+  // As on sign-in.
+  wordmark: { marginBottom: 12 },
   question: { gap: 12 },
-  half: { flex: 1 },
   checkEmail: { gap: 15 },
   sentTo: { gap: 6 },
   addressRow: {
