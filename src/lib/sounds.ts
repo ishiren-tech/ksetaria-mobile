@@ -1,22 +1,38 @@
 import { Asset } from 'expo-asset';
+import { createContext } from 'react';
 
 import { Sounds } from '../../modules/ksetaria-sounds';
 
 /*
- * What the app's touches sound like, beside how they feel (haptics.ts). The
- * sound is made by scripts/make-water-drop.py.
+ * What the app sounds like, beside how its touches feel (haptics.ts). Silent
+ * when the phone is. The sounds are made by scripts/make-water-drop.py and
+ * scripts/make-portal-dive.py.
  */
 
-/** Read once, as the app starts, so the first press already sounds. */
-async function loadWaterDrop() {
-  if (!Sounds.isAvailable) return;
-  const file = await Asset.fromModule(require('@/assets/sounds/water-drop.wav')).downloadAsync();
-  if (file.localUri) Sounds.loadPress(file.localUri);
-}
-// Without it the buttons are only silent.
-void loadWaterDrop().catch(() => {});
+const SOUNDS = {
+  'water-drop': require('@/assets/sounds/water-drop.wav'),
+  'portal-dive': require('@/assets/sounds/portal-dive.wav'),
+} as const;
 
-/** A button did something: a drop of water. Silent when the phone is. */
+/** Read once, as the app starts, so the first of each already sounds. */
+async function load(name: keyof typeof SOUNDS) {
+  const file = await Asset.fromModule(SOUNDS[name]).downloadAsync();
+  if (file.localUri) Sounds.load(name, file.localUri);
+}
+if (Sounds.isAvailable) {
+  // One that can't be had is only missed.
+  for (const name of Object.keys(SOUNDS) as (keyof typeof SOUNDS)[]) load(name).catch(() => {});
+}
+
+/** Whether buttons are heard here: everywhere but the pages before the app (Start, sign-in, sign-up). */
+export const PressSoundContext = createContext(true);
+
+/** A button did something: a drop of water. */
 export function waterDropSound() {
-  Sounds.playPress();
+  Sounds.play('water-drop');
+}
+
+/** The portal's dive: air rushing in and around, timed to PORTAL_DIVE_MS. */
+export function portalDiveSound() {
+  Sounds.play('portal-dive');
 }
