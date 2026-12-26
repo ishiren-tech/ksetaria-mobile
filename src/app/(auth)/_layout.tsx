@@ -2,13 +2,14 @@ import { Stack, ThemeProvider, usePathname, useTheme } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
-import { AUTH_FADE_MS, AuthBackdrop, PortalFlash } from '@/components/auth/AuthBackdrop';
+import { AuthBackdrop, PortalFlash } from '@/components/auth/AuthBackdrop';
 import { useJourney } from '@/lib/journey';
 
 /**
  * Start, sign-in and sign-up share one sky, drawn here behind their stack.
- * The screens are see-through and fade only their own content; the sky stays
- * put and frosts over once the person leaves Start.
+ * The screens are see-through and fade only their own content, one out before
+ * the next comes in (components/auth/pageFade); the sky stays put and frosts
+ * over once the person leaves Start.
  */
 export default function AuthLayout() {
   const { state } = useAuth();
@@ -31,8 +32,8 @@ export default function AuthLayout() {
             // The sky gate is at night, so the status bar takes light text.
             statusBarStyle: 'light',
             contentStyle: styles.transparent,
-            animation: 'fade',
-            animationDuration: AUTH_FADE_MS,
+            // Each page fades itself (pageFade).
+            animation: 'none',
           }}>
           <Stack.Protected guard={!started}>
             <Stack.Screen name="start" />

@@ -309,7 +309,7 @@ export function DraggableDailyLogRow({
   index: number;
   drag: DailyLogDrag;
   onPress?: () => void;
-  /** Its swipe-left actions (Edit, Duplicate, Delete); none for deleted logs. */
+  /** Its swipe-left actions (status, Edit, Duplicate, Delete); none for deleted logs. */
   swipe?: {
     actions: SwipeAction[];
     open: boolean;

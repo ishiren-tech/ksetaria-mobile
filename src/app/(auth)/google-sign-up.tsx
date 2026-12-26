@@ -15,6 +15,7 @@ import {
   Prompt,
   SecondaryButton,
 } from '@/components/auth/AuthUi';
+import { useLeavePage } from '@/components/auth/pageFade';
 import { useJourney } from '@/lib/journey';
 import { checkSignUpAvailability, validateSignUpField, type SignUpValues } from '@/lib/signUp';
 
@@ -67,14 +68,17 @@ export default function GoogleSignUpScreen() {
     }
   }
 
+  const { leaving, leave } = useLeavePage();
   function handleBack() {
     if (busy) return;
-    if (router.canGoBack()) router.back();
-    else router.replace('/sign-in');
+    leave(() => {
+      if (router.canGoBack()) router.back();
+      else router.replace('/sign-in');
+    });
   }
 
   return (
-    <AuthScreen>
+    <AuthScreen leaving={leaving}>
       <>
         <CardTitle>Create your Ksetaria account</CardTitle>
         <CardSubtitle>One last step to finish signing up with Google.</CardSubtitle>

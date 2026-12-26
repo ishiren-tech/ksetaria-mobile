@@ -15,6 +15,7 @@ import {
   TextLink,
   Wordmark,
 } from '@/components/auth/AuthUi';
+import { useLeavePage } from '@/components/auth/pageFade';
 import type { TextFieldRef } from '@/components/ui';
 import { useJourney } from '@/lib/journey';
 
@@ -28,7 +29,8 @@ export default function SignInScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const passwordRef = useRef<TextFieldRef>(null);
-  const { continueWithGoogle, googleBusy } = useContinueWithGoogle(setError);
+  const { leaving, leave } = useLeavePage();
+  const { continueWithGoogle, googleBusy } = useContinueWithGoogle(setError, leave);
   const locked = submitting || googleBusy;
 
   const errorMessage = error || (state.status === 'signed-out' ? (state.message ?? '') : '');
@@ -50,7 +52,7 @@ export default function SignInScreen() {
   }
 
   return (
-    <AuthScreen>
+    <AuthScreen leaving={leaving}>
       <>
         <View style={styles.wordmark}>
           <Wordmark />
@@ -117,7 +119,7 @@ export default function SignInScreen() {
         <FooterPrompt
           text="Haven't become Ksetarian yet?"
           linkLabel="Sign Up Here!"
-          onPress={() => router.push('/sign-up')}
+          onPress={() => leave(() => router.push('/sign-up'))}
         />
       </>
     </AuthScreen>

@@ -1,5 +1,5 @@
-import { Image } from 'expo-image';
-import { useEffect, useState, type ReactNode, type Ref } from 'react';
+import { Image, type ImageProps } from 'expo-image';
+import { useContext, useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import {
   Keyboard,
   Platform,
@@ -31,6 +31,7 @@ import { fonts } from '@/theme';
 
 import { PRIMARY_BUTTON_FACE, STAR_POINT_CORNERS, NIGHT_GROUND, night } from './authTheme';
 import { LOGO_ASPECT, LOGO_LETTERS } from './logo';
+import { PagePicturesContext, usePageFade, usePagePictures } from './pageFade';
 
 /*
  * The pieces of ksetaria-web's auth forms (LoginForm, SignUpForm,
@@ -76,7 +77,16 @@ export function DiveExit({
 const KEYBOARD_MS = 250;
 const KEYBOARD_EASING = Easing.bezier(0.38, 0.7, 0.125, 1);
 
-export function AuthScreen({ children }: { children: ReactNode }) {
+export function AuthScreen({
+  children,
+  leaving,
+}: {
+  children: ReactNode;
+  /** Fading out, on the way to another page (useLeavePage). */
+  leaving: boolean;
+}) {
+  const { loaded, pictures } = usePagePictures();
+  const pageFade = usePageFade(leaving, { ready: loaded });
   // On iOS the form makes room for the keyboard as it rises, in step with
   // it: the keyboard's own duration, on a curve close to its own, so the
   // logo and the fields move as one. (KeyboardAvoidingView's layout animation
@@ -106,19 +116,36 @@ export function AuthScreen({ children }: { children: ReactNode }) {
   const keyboardRoom = useAnimatedStyle(() => ({ paddingBottom: room.value }));
   return (
     <DiveExit style={styles.screen}>
-      <SafeAreaView style={styles.flex} edges={['top', 'bottom']}>
-        <Animated.View style={[styles.flex, keyboardRoom]}>
-          <ScrollView
-            contentContainerStyle={styles.scroll}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            showsVerticalScrollIndicator={false}>
-            <View style={styles.form}>{children}</View>
-          </ScrollView>
-        </Animated.View>
-      </SafeAreaView>
+      <Animated.View style={[styles.flex, pageFade]} pointerEvents={leaving ? 'none' : 'auto'}>
+        <SafeAreaView style={styles.flex} edges={['top', 'bottom']}>
+          <Animated.View style={[styles.flex, keyboardRoom]}>
+            <ScrollView
+              contentContainerStyle={styles.scroll}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              showsVerticalScrollIndicator={false}>
+              <PagePicturesContext value={pictures}>
+                <View style={styles.form}>{children}</View>
+              </PagePicturesContext>
+            </ScrollView>
+          </Animated.View>
+        </SafeAreaView>
+      </Animated.View>
     </DiveExit>
   );
+}
+
+/** A picture its page waits for before fading in (pageFade). */
+function PageImage(props: ImageProps) {
+  const pictures = useContext(PagePicturesContext);
+  const isDone = useRef(false);
+  useEffect(() => pictures?.add(), [pictures]);
+  const finish = () => {
+    if (isDone.current) return;
+    isDone.current = true;
+    pictures?.done();
+  };
+  return <Image {...props} onLoad={finish} onError={finish} />;
 }
 
 /** The Ksetaria logo, as on Start, with the spark divider under it. */
@@ -131,7 +158,12 @@ export function Wordmark({ width = 210 }: { width?: number }) {
         accessibilityRole="image"
         accessibilityLabel="Ksetaria">
         {LOGO_LETTERS.map((source, index) => (
-          <Image key={index} source={source} style={StyleSheet.absoluteFill} contentFit="contain" />
+          <PageImage
+            key={index}
+            source={source}
+            style={StyleSheet.absoluteFill}
+            contentFit="contain"
+          />
         ))}
       </View>
       <SparkDivider />
@@ -154,7 +186,7 @@ function SparkDivider() {
           },
         ]}
       />
-      <Image
+      <PageImage
         source={require('@/assets/images/spark.svg')}
         style={styles.sparkStar}
         contentFit="contain"
@@ -406,7 +438,7 @@ export function GoogleButton({
           pressed && styles.googlePressed,
           disabled && styles.disabled,
         ]}>
-        <Image
+        <PageImage
           source={require('@/assets/images/google-g.svg')}
           style={styles.googleMark}
           contentFit="contain"

@@ -36,6 +36,7 @@ import {
   StatusLabel,
   dailyLogMatchesSearch,
   duplicatePayload,
+  formValuesFromLog,
   formatDueDateLine,
   moveDailyLogInList,
   toPayload,
@@ -48,7 +49,12 @@ import {
   useMoveDailyLog,
   useSaveDailyLog,
 } from '@/lib/queries';
-import type { DailyLog, DailyLogCategory } from '@/lib/types';
+import {
+  TaskStatus,
+  type DailyLog,
+  type DailyLogCategory,
+  type TaskStatusValue,
+} from '@/lib/types';
 import { usePullToRefresh } from '@/lib/usePullToRefresh';
 import { fonts, type Palette } from '@/theme';
 import { useTheme, useThemedStyles } from '@/lib/themeContext';
@@ -64,7 +70,9 @@ import { useTheme, useThemedStyles } from '@/lib/themeContext';
  *  - "Deleted" in the status list swaps in the logs that were deleted, read
  *    only; and while searching, every month is searched, not just one;
  *  - a log held for a moment can be dragged to another place in its date's
- *    list, or in another date's (useDailyLogDrag).
+ *    list, or in another date's (useDailyLogDrag);
+ *  - swiped left, a log can be given another status, edited, duplicated or
+ *    deleted without opening it.
  */
 
 type CategoryFilter = 'all' | 'work' | 'school' | 'personal';
@@ -114,6 +122,14 @@ function yearFilters(): SelectOption<number>[] {
   }));
 }
 
+/** The status button of a swiped log: its current status, in the status's colour. */
+const STATUS_ICON: Record<TaskStatusValue, Pick<SwipeAction, 'ios' | 'android'>> = {
+  [TaskStatus.NotStarted]: { ios: 'circle', android: 'radio_button_unchecked' },
+  [TaskStatus.InProgress]: { ios: 'circle.lefthalf.filled', android: 'contrast' },
+  [TaskStatus.Done]: { ios: 'checkmark.circle.fill', android: 'check_circle' },
+  [TaskStatus.Blocked]: { ios: 'nosign', android: 'block' },
+};
+
 const CARD_CLOSED = {
   mode: null as DailyLogCardMode | null,
   log: null as DailyLog | null,
@@ -133,6 +149,9 @@ export default function DailyLogsScreen() {
   // The log just dropped somewhere, shown there while the move saves.
   const [moving, setMoving] = useState<{ id: string; drop: DailyLogDrop } | null>(null);
   const isMoving = moving != null;
+  // Statuses just chosen on a swiped log, by log, shown while they save.
+  const [newStatuses, setNewStatuses] = useState<Record<string, TaskStatusValue>>({});
+  const isSavingStatus = Object.keys(newStatuses).length > 0;
   // The one log whose swipe actions are open, if any.
   const [swipedId, setSwipedId] = useState<string | null>(null);
 
@@ -153,9 +172,11 @@ export default function DailyLogsScreen() {
   const remove = useDeleteDailyLog();
 
   const sourceRows = useMemo(() => {
-    const logs = listQuery.data ?? [];
+    const logs = (listQuery.data ?? []).map((log) =>
+      newStatuses[log.id] ? { ...log, status: newStatuses[log.id] } : log
+    );
     return (moving && moveDailyLogInList(logs, moving.id, moving.drop)) ?? logs;
-  }, [listQuery.data, moving]);
+  }, [listQuery.data, moving, newStatuses]);
   const rows = useMemo(
     () =>
       sourceRows.filter((log) => {
@@ -225,8 +246,9 @@ export default function DailyLogsScreen() {
   }
 
   const drag = useDailyLogDrag({
-    // Deleted logs are read only; one move saves at a time.
-    enabled: !isDeletedView && !isMoving,
+    // Deleted logs are read only; one move saves at a time, and never beside a
+    // status, which saves the log's date with it.
+    enabled: !isDeletedView && !isMoving && !isSavingStatus,
     rows,
     onDrop: (log, drop) => void handleDrop(log, drop),
   });
@@ -243,13 +265,53 @@ export default function DailyLogsScreen() {
     }
   }
 
-  /** Swiped left: edit, duplicate or delete without opening the log. */
+  // Changed at once, put back if the save fails.
+  async function handleStatus(log: DailyLog, status: TaskStatusValue) {
+    setNewStatuses((current) => ({ ...current, [log.id]: status }));
+    try {
+      await save.mutateAsync({
+        id: log.id,
+        payload: toPayload({ ...formValuesFromLog(log), status }),
+      });
+    } catch (error) {
+      Alert.alert(
+        'Could not change the status',
+        error instanceof Error ? error.message : 'Please try again.'
+      );
+    } finally {
+      setNewStatuses((current) => {
+        // Chosen again meanwhile: that save clears it.
+        if (current[log.id] !== status) return current;
+        const { [log.id]: _saved, ...rest } = current;
+        return rest;
+      });
+    }
+  }
+
+  /** Swiped left: change the status, edit, duplicate or delete without opening the log. */
   function swipeActions(log: DailyLog): SwipeAction[] {
-    return rowToolActions({
-      onEdit: () => setCard({ mode: 'edit', log }),
-      onDuplicate: () => void handleDuplicate(log),
-      onDelete: () => handleDelete(log),
-    });
+    return [
+      {
+        key: 'status',
+        label: `Status: ${StatusLabel[log.status]}`,
+        ...STATUS_ICON[log.status],
+        color: palette.status[log.status],
+        menu: {
+          value: log.status,
+          options: STATUS_OPTIONS.map((value) => ({
+            value,
+            label: StatusLabel[value],
+            color: palette.status[value],
+          })),
+          onChange: (value) => void handleStatus(log, value as TaskStatusValue),
+        },
+      },
+      ...rowToolActions({
+        onEdit: () => setCard({ mode: 'edit', log }),
+        onDuplicate: () => void handleDuplicate(log),
+        onDelete: () => handleDelete(log),
+      }),
+    ];
   }
 
   function handleDelete(log: DailyLog) {

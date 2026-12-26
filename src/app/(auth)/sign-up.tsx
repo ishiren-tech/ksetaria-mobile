@@ -21,6 +21,7 @@ import {
   SecondaryButton,
 } from '@/components/auth/AuthUi';
 import { night } from '@/components/auth/authTheme';
+import { useLeavePage } from '@/components/auth/pageFade';
 import { Icon, type TextFieldRef } from '@/components/ui';
 import { ApiError } from '@/lib/api';
 import {
@@ -54,13 +55,16 @@ export default function SignUpScreen() {
   // The Firebase user sign-up creates only lives as long as this screen.
   useEffect(() => () => void endSignUpSession(), []);
 
+  const { leaving, leave } = useLeavePage();
   function goToSignIn() {
-    if (router.canGoBack()) router.back();
-    else router.replace('/sign-in');
+    leave(() => {
+      if (router.canGoBack()) router.back();
+      else router.replace('/sign-in');
+    });
   }
 
   return (
-    <AuthScreen>
+    <AuthScreen leaving={leaving}>
       <>
         {stage === 'created' ? (
           <AccountCreated onSignIn={goToSignIn} />
@@ -74,6 +78,7 @@ export default function SignUpScreen() {
                 onChange={setValues}
                 onSent={(result) => setStage(result.accountCreated ? 'created' : 'check-email')}
                 onSignIn={goToSignIn}
+                leave={leave}
               />
             ) : (
               <CheckEmail
@@ -98,17 +103,23 @@ function SignUpForm({
   onChange,
   onSent,
   onSignIn,
+  leave,
 }: {
   values: SignUpValues;
   onChange: (values: SignUpValues) => void;
   onSent: (result: { accountCreated: boolean }) => void;
   onSignIn: () => void;
+  /** Fades the page out, then moves on (useLeavePage). */
+  leave: (go: () => void) => void;
 }) {
+  // The first question comes in with the page; the ones after it slide in.
   // Coming back from "check your email" lands on the last question.
   const [index, setIndex] = useState(() =>
     values.confirmPassword ? SIGN_UP_FIELDS.length - 1 : 0
   );
-  const [direction, setDirection] = useState<'forward' | 'backward'>('forward');
+  const [direction, setDirection] = useState<'forward' | 'backward' | null>(
+    values.confirmPassword ? 'forward' : null
+  );
   const [fieldError, setFieldError] = useState('');
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState<'' | 'checking' | 'sending'>('');
@@ -117,7 +128,7 @@ function SignUpForm({
     (message: string) => Alert.alert('Google sign-up', message),
     []
   );
-  const { continueWithGoogle, googleBusy } = useContinueWithGoogle(showGoogleError);
+  const { continueWithGoogle, googleBusy } = useContinueWithGoogle(showGoogleError, leave);
 
   const field = SIGN_UP_FIELDS[index];
   const isFirst = index === 0;
@@ -181,7 +192,9 @@ function SignUpForm({
     else move(index - 1);
   }
 
-  const entering = (direction === 'forward' ? SlideInRight : SlideInLeft).duration(280);
+  const entering = direction
+    ? (direction === 'forward' ? SlideInRight : SlideInLeft).duration(280)
+    : undefined;
 
   return (
     <>

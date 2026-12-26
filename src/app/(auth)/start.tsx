@@ -31,6 +31,7 @@ import { DiveExit } from '@/components/auth/AuthUi';
 import { PRIMARY_BUTTON_FACE } from '@/components/auth/authTheme';
 import { RunningRim } from '@/components/auth/RunningRim';
 import { LOGO_ASPECT, LOGO_LETTERS } from '@/components/auth/logo';
+import { useLeavePage, usePageFade } from '@/components/auth/pageFade';
 import { useJourney } from '@/lib/journey';
 import { fonts } from '@/theme';
 
@@ -47,6 +48,9 @@ export default function StartScreen() {
   const { start, portal } = useJourney();
   // Someone already signed in goes on through the portal, as a sign-in does.
   const isSignedIn = useAuth().state.status === 'signed-in';
+  // Someone signed out goes on to sign-in, once this page has faded out.
+  const { leaving, leave } = useLeavePage();
+  const pageFade = usePageFade(leaving, { startsShown: true });
 
   // The app's opening: once per launch, KSETARIA's letters light up one by one
   // on the launch screen's black, then the black lifts off the gate as
@@ -106,38 +110,43 @@ export default function StartScreen() {
       {intro ? <StatusBar style="light" /> : null}
       {/* The launch screen's black, over the gate while the name lights up. */}
       {intro ? <Animated.View style={[styles.cover, coverStyle]} pointerEvents="none" /> : null}
-      <SafeAreaView style={styles.flex} edges={['top', 'bottom']}>
-        {/* Centred on the ring, which sits 40% of the way down the sky. */}
-        <View style={[styles.brand, { paddingBottom: height * 0.2 }]} pointerEvents="none">
-          <View style={styles.title} accessibilityRole="header" accessibilityLabel="Ksetaria">
-            <Logo
-              width={logoWidth}
-              intro={intro}
-              letters={letters}
-              reveal={reveal}
-              isLit={isLit}
-              onLoad={onLoad}
-            />
-            <Animated.View style={[styles.spark, revealStyle]} accessibilityElementsHidden>
-              <SparkLine fadeFrom="left" />
-              <View style={styles.sparkStar}>
-                <Svg width={STAR_SIZE} height={STAR_SIZE} viewBox="0 0 24 24">
-                  {/* A four-pointed star with curved sides. */}
-                  <Path
-                    d="M12 0 C12.8 7.6 16.4 11.2 24 12 C16.4 12.8 12.8 16.4 12 24 C11.2 16.4 7.6 12.8 0 12 C7.6 11.2 11.2 7.6 12 0 Z"
-                    fill={SPARK_STAR}
-                  />
-                </Svg>
-              </View>
-              <SparkLine fadeFrom="right" />
-            </Animated.View>
+      <Animated.View style={[styles.flex, pageFade]}>
+        <SafeAreaView style={styles.flex} edges={['top', 'bottom']}>
+          {/* Centred on the ring, which sits 40% of the way down the sky. */}
+          <View style={[styles.brand, { paddingBottom: height * 0.2 }]} pointerEvents="none">
+            <View style={styles.title} accessibilityRole="header" accessibilityLabel="Ksetaria">
+              <Logo
+                width={logoWidth}
+                intro={intro}
+                letters={letters}
+                reveal={reveal}
+                isLit={isLit}
+                onLoad={onLoad}
+              />
+              <Animated.View style={[styles.spark, revealStyle]} accessibilityElementsHidden>
+                <SparkLine fadeFrom="left" />
+                <View style={styles.sparkStar}>
+                  <Svg width={STAR_SIZE} height={STAR_SIZE} viewBox="0 0 24 24">
+                    {/* A four-pointed star with curved sides. */}
+                    <Path
+                      d="M12 0 C12.8 7.6 16.4 11.2 24 12 C16.4 12.8 12.8 16.4 12 24 C11.2 16.4 7.6 12.8 0 12 C7.6 11.2 11.2 7.6 12 0 Z"
+                      fill={SPARK_STAR}
+                    />
+                  </Svg>
+                </View>
+                <SparkLine fadeFrom="right" />
+              </Animated.View>
+            </View>
           </View>
-        </View>
-        <Animated.View style={[styles.actions, revealStyle]}>
-          <EnterButton onPress={() => start({ dive: isSignedIn })} disabled={portal !== 'idle'} />
-          {APP_VERSION ? <Text style={styles.version}>v{APP_VERSION}</Text> : null}
-        </Animated.View>
-      </SafeAreaView>
+          <Animated.View style={[styles.actions, revealStyle]}>
+            <EnterButton
+              onPress={() => (isSignedIn ? void start({ dive: true }) : leave(() => void start()))}
+              disabled={portal !== 'idle' || leaving}
+            />
+            {APP_VERSION ? <Text style={styles.version}>v{APP_VERSION}</Text> : null}
+          </Animated.View>
+        </SafeAreaView>
+      </Animated.View>
     </DiveExit>
   );
 }
