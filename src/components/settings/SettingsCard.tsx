@@ -1,5 +1,6 @@
 import { Pressable } from '@/components/Pressable';
 import { tapHaptic } from '@/lib/haptics';
+import { waterDropSound } from '@/lib/sounds';
 import { FolderTabs, folderLine } from '@/components/app/FolderTabs';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Alert, Linking, ScrollView, StyleSheet, Text as RNText, View } from 'react-native';
@@ -814,6 +815,7 @@ function WithEmailLinks({ text }: { text: string }) {
             accessibilityRole="link"
             onPress={() => {
               tapHaptic();
+              waterDropSound();
               void Linking.openURL(`mailto:${part}`);
             }}>
             {part}
