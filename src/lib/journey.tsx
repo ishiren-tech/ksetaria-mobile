@@ -1,8 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { useReducedMotion } from 'react-native-reanimated';
 
-import { portalDiveSound } from '@/lib/sounds';
-
 /*
  * Two things about getting into the app, both kept in memory only:
  *
@@ -16,7 +14,7 @@ import { portalDiveSound } from '@/lib/sounds';
  *   taking over the moment the sign-in lands.
  */
 
-/** ksetaria-web/src/data/siteBackdrop.js; the dive's sound is made to last with it (make-portal-dive.py). */
+/** ksetaria-web/src/data/siteBackdrop.js */
 export const PORTAL_GROW_MS = 1300;
 export const PORTAL_DIVE_MS = 1150;
 
@@ -51,7 +49,6 @@ export function JourneyProvider({ children }: { children: ReactNode }) {
     async ({ dive = false }: { dive?: boolean } = {}) => {
       if (dive && !reduceMotion) {
         setPortal('diving');
-        portalDiveSound();
         await wait(PORTAL_DIVE_MS);
       }
       // Batched: the app takes over in one step, never seeing a started
@@ -85,7 +82,6 @@ export function JourneyProvider({ children }: { children: ReactNode }) {
       // starts from the full portal.
       await wait(Math.max(0, PORTAL_GROW_MS - (Date.now() - grownAt)));
       setPortal('diving');
-      portalDiveSound();
       await wait(PORTAL_DIVE_MS);
       setPortal('idle');
     },
