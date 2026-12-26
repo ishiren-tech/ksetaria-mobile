@@ -8,12 +8,11 @@ import {
   AuthInput,
   AuthScreen,
   BodyText,
-  CardSubtitle,
-  CardTitle,
   FieldError,
   PrimaryButton,
   Prompt,
   SecondaryButton,
+  Wordmark,
 } from '@/components/auth/AuthUi';
 import { useLeavePage } from '@/components/auth/pageFade';
 import { useJourney } from '@/lib/journey';
@@ -80,8 +79,9 @@ export default function GoogleSignUpScreen() {
   return (
     <AuthScreen leaving={leaving}>
       <>
-        <CardTitle>Create your Ksetaria account</CardTitle>
-        <CardSubtitle>One last step to finish signing up with Google.</CardSubtitle>
+        <View style={styles.wordmark}>
+          <Wordmark />
+        </View>
         {email ? <BodyText>Signed in to Google as {email}.</BodyText> : null}
 
         <View style={styles.question}>
@@ -126,5 +126,7 @@ export default function GoogleSignUpScreen() {
 }
 
 const styles = StyleSheet.create({
+  // As on sign-in.
+  wordmark: { marginBottom: 12 },
   question: { gap: 12 },
 });
