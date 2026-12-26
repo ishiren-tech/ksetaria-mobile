@@ -409,9 +409,28 @@ export function useCardStyles() {
   return useThemedStyles(makeCardStyles);
 }
 
-/** The web's confirm dialog for a delete, as a native alert. */
-export function confirmDelete(message: string, onConfirm: () => void) {
-  Alert.alert('Delete?', message, [
+/** The most of a name a delete dialog shows: about two of its lines. */
+const DELETE_NAME_MAX_LENGTH = 40;
+
+/** A name on one line, cut short with "..." when it is long. */
+function shortName(name: string) {
+  // By character, so an emoji is never cut in half.
+  const characters = Array.from(name.trim().replace(/\s+/g, ' '));
+  if (characters.length <= DELETE_NAME_MAX_LENGTH) return characters.join('');
+  return `${characters.slice(0, DELETE_NAME_MAX_LENGTH).join('').trimEnd()}...`;
+}
+
+/**
+ * Asks before a delete, saying what goes: "Delete Daily Log?" and
+ * 'Delete "Buy milk"?'. `kind` is in title case; `note` adds a sentence.
+ */
+export function confirmDelete(
+  { kind, name, note }: { kind: string; name: string; note?: string },
+  onConfirm: () => void
+) {
+  const shown = shortName(name);
+  const question = shown ? `Delete "${shown}"?` : `Delete this ${kind.toLowerCase()}?`;
+  Alert.alert(`Delete ${kind}?`, note ? `${question} ${note}` : question, [
     { text: 'Cancel', style: 'cancel' },
     { text: 'Delete', style: 'destructive', onPress: onConfirm },
   ]);

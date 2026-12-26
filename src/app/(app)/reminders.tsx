@@ -201,7 +201,7 @@ export default function RemindersScreen() {
   }
 
   function handleDelete(reminder: Reminder) {
-    confirmDeleteReminder(() => {
+    confirmDeleteReminder(reminder, () => {
       setCard(CARD_CLOSED);
       remove.mutate(reminder.id);
     });

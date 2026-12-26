@@ -296,9 +296,9 @@ function FormCard({ mode, reminder, onClose, onSubmit, onDelete }: CardProps) {
   );
 }
 
-/** The web's confirm dialog before a reminder is deleted. */
-export function confirmDeleteReminder(onConfirm: () => void) {
-  confirmDelete('Delete this reminder?', onConfirm);
+/** Asks before a reminder is deleted. */
+export function confirmDeleteReminder(reminder: Reminder, onConfirm: () => void) {
+  confirmDelete({ kind: 'Reminder', name: reminder.reminder }, onConfirm);
 }
 
 export { CategoryTile };

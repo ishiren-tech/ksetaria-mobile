@@ -65,8 +65,13 @@ export function NoteComposerCard(props: Props) {
   );
 }
 
+/** Asks before a note is deleted. */
+export function confirmDeleteNote(note: NoteCard, onConfirm: () => void) {
+  confirmDelete({ kind: 'Note', name: note.title }, onConfirm);
+}
+
 function askToDelete(note: NoteCard, onDelete: Props['onDelete'], onClose: () => void) {
-  confirmDelete('Delete this note?', () => {
+  confirmDeleteNote(note, () => {
     onDelete(note)
       .then(onClose)
       .catch(() => undefined);

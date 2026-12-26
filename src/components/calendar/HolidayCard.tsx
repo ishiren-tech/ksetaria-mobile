@@ -70,7 +70,7 @@ export function HolidayCard(props: Props) {
 }
 
 function askToDelete(entry: CustomHoliday, onDelete: Props['onDelete'], onClose: () => void) {
-  confirmDelete('Delete this holiday?', () => {
+  confirmDelete({ kind: 'Holiday', name: entry.name }, () => {
     onDelete(entry)
       .then(onClose)
       .catch(() => undefined);

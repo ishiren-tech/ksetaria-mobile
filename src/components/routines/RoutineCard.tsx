@@ -114,9 +114,11 @@ export function RoutineCard(props: Props) {
 /** Deleting a routine with a reminder says the reminder goes too. */
 export function askToDeleteRoutine(routine: Routine, onConfirm: () => void) {
   confirmDelete(
-    routine.reminderId
-      ? 'Delete this routine? Its reminder will be removed as well.'
-      : 'Delete this routine?',
+    {
+      kind: 'Routine',
+      name: routine.name,
+      note: routine.reminderId ? 'Its reminder will be removed as well.' : undefined,
+    },
     onConfirm
   );
 }

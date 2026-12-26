@@ -315,7 +315,7 @@ export default function DailyLogsScreen() {
   }
 
   function handleDelete(log: DailyLog) {
-    confirmDeleteDailyLog(() => {
+    confirmDeleteDailyLog(log, () => {
       setCard(CARD_CLOSED);
       remove.mutate(log.id);
     });

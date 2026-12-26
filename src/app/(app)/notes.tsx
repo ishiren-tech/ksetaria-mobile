@@ -4,10 +4,13 @@ import Animated from 'react-native-reanimated';
 
 import { Pressable } from '@/components/Pressable';
 import { AppPage } from '@/components/app/AppPage';
-import { confirmDelete } from '@/components/app/GlassCard';
 import { SwipeActions, rowToolActions } from '@/components/app/SwipeActions';
 import { HeaderAddButton, SearchField } from '@/components/app/HeaderControls';
-import { NoteComposerCard, type NoteCardMode } from '@/components/notes/NoteComposerCard';
+import {
+  NoteComposerCard,
+  confirmDeleteNote,
+  type NoteCardMode,
+} from '@/components/notes/NoteComposerCard';
 import { NoteRichText } from '@/components/notes/NoteRichText';
 import { Icon, Text } from '@/components/ui';
 import {
@@ -140,8 +143,7 @@ export default function NotesScreen() {
                     setOpen(true);
                   },
                   onDuplicate: () => void duplicate(item),
-                  onDelete: () =>
-                    confirmDelete('Delete this note?', () => deleteNote.mutate(item.id)),
+                  onDelete: () => confirmDeleteNote(item, () => deleteNote.mutate(item.id)),
                 })}
                 open={isOpen}
                 onOpenChange={(next) =>

@@ -280,9 +280,9 @@ function FormCard({
   );
 }
 
-/** The web's confirm dialog before a daily log is deleted. */
-export function confirmDeleteDailyLog(onConfirm: () => void) {
-  confirmDelete('Delete this daily log?', onConfirm);
+/** Asks before a daily log is deleted. */
+export function confirmDeleteDailyLog(log: DailyLog, onConfirm: () => void) {
+  confirmDelete({ kind: 'Daily Log', name: log.task }, onConfirm);
 }
 
 const makeStyles = (palette: Palette) => {
