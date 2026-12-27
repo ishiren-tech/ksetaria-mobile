@@ -11,7 +11,7 @@
     "ios": {
       "bundleIdentifier": "com.ksetaria.app",
       "buildNumber": "43",
-      "supportsTablet": true,
+      "supportsTablet": false,
       "infoPlist": {
         "NSAlarmKitUsageDescription": "Ksetaria rings your reminders as alarms, even when the app is closed.",
         "NSSpeechRecognitionUsageDescription": "What you say to your familiar is turned into text on your iPhone."
