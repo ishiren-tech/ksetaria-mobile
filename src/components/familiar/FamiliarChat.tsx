@@ -6,7 +6,6 @@ import {
   KeyboardAvoidingView,
   Modal,
   Platform,
-  Pressable,
   StyleSheet,
   TextInput,
   View,
@@ -35,6 +34,7 @@ import Animated, {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
+import { Pressable } from '@/components/Pressable';
 import { useSignedInUser } from '@/auth/AuthProvider';
 import { useVoiceWake } from './FamiliarVoiceWake';
 import { Icon, Text } from '@/components/ui';

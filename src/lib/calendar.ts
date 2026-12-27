@@ -10,8 +10,6 @@ import type { CustomHoliday, DailyLog, Reminder } from '@/lib/types';
 export const CALENDAR_WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export const ADD_HOLIDAY_BUTTON_LABEL = 'Holiday';
-export const ADD_HOLIDAY_SUBMIT_LABEL = 'Add Holiday';
-export const EDIT_HOLIDAY_BUTTON_LABEL = 'Save Holiday';
 export const ADD_HOLIDAY_LABEL = 'Add Your Holiday!';
 export const EDIT_HOLIDAY_LABEL = 'Edit Your Holiday';
 export const HOLIDAY_DETAILS_LABEL = 'Holiday Details';

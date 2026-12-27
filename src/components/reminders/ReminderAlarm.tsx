@@ -1,6 +1,6 @@
 import { BlurView } from 'expo-blur';
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
+import { Modal, StyleSheet, Text, Vibration, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -11,6 +11,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Pressable } from '@/components/Pressable';
 import { useSignedInUser } from '@/auth/AuthProvider';
 import { FamiliarStage } from '@/components/familiar/FamiliarStage';
 import { Icon } from '@/components/ui';

@@ -211,7 +211,12 @@ async function sendVerification(email: string, username: string): Promise<Verifi
  * as a half-made account; they sign in once the link has been opened.
  */
 export async function endSignUpSession() {
-  if (auth.currentUser) await signOut(auth).catch(() => undefined);
+  // Only an email sign-up's own user: someone who came in with Google from
+  // this screen is signed in for real (or on to choosing a username).
+  const user = auth.currentUser;
+  if (user && !user.providerData.some((provider) => provider.providerId === 'google.com')) {
+    await signOut(auth).catch(() => undefined);
+  }
 }
 
 /** "abcxxxxx@example.com", as the web shows the address it sent to. */

@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
+import { Pressable } from '@/components/Pressable';
 import {
   CardHeading,
   CardRow,
@@ -113,9 +114,11 @@ export function RoutineCard(props: Props) {
 /** Deleting a routine with a reminder says the reminder goes too. */
 export function askToDeleteRoutine(routine: Routine, onConfirm: () => void) {
   confirmDelete(
-    routine.reminderId
-      ? 'Delete this routine? Its reminder will be removed as well.'
-      : 'Delete this routine?',
+    {
+      kind: 'Routine',
+      name: routine.name,
+      note: routine.reminderId ? 'Its reminder will be removed as well.' : undefined,
+    },
     onConfirm
   );
 }
@@ -207,7 +210,6 @@ function FormCard({ mode, routine, type, onClose, onSubmit, onDelete }: Props) {
       error={error}
       footer={
         <GlassCardFooter
-          submitLabel={isEdit ? 'Save Routine' : 'Add Routine'}
           onSubmit={submit}
           onCancel={onClose}
           onDelete={

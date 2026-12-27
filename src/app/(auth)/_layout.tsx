@@ -1,14 +1,15 @@
-import { Stack, ThemeProvider, usePathname, useTheme } from 'expo-router';
+import { Stack, ThemeProvider, useTheme } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
-import { AUTH_FADE_MS, AuthBackdrop, PortalFlash } from '@/components/auth/AuthBackdrop';
+import { AuthBackdrop, PortalFlash } from '@/components/auth/AuthBackdrop';
 import { useJourney } from '@/lib/journey';
 
 /**
  * Start, sign-in and sign-up share one sky, drawn here behind their stack.
- * The screens are see-through and fade only their own content; the sky stays
- * put and frosts over once the person leaves Start.
+ * The screens are see-through and fade only their own content, one out before
+ * the next comes in (components/auth/pageFade); the sky stays put and frosts
+ * over once the person leaves Start.
  */
 export default function AuthLayout() {
   const { state } = useAuth();
@@ -16,14 +17,14 @@ export default function AuthLayout() {
   const isSignedIn = state.status === 'signed-in';
   // Sign-in stays up through the portal's dive, signed in or not.
   const entering = portal !== 'idle';
-  const frosted = usePathname() !== '/start';
   // The app's theme paints screens dark; here they must let the sky through.
   const theme = useTheme();
   const clearTheme = { ...theme, colors: { ...theme.colors, background: 'transparent' } };
 
   return (
     <View style={styles.screen}>
-      <AuthBackdrop frosted={frosted} />
+      {/* Not by the pathname: after a sign-out the router still says /start. */}
+      <AuthBackdrop frosted={started} />
       <ThemeProvider value={clearTheme}>
         <Stack
           screenOptions={{
@@ -31,8 +32,8 @@ export default function AuthLayout() {
             // The sky gate is at night, so the status bar takes light text.
             statusBarStyle: 'light',
             contentStyle: styles.transparent,
-            animation: 'fade',
-            animationDuration: AUTH_FADE_MS,
+            // Each page fades itself (pageFade).
+            animation: 'none',
           }}>
           <Stack.Protected guard={!started}>
             <Stack.Screen name="start" />
@@ -40,6 +41,7 @@ export default function AuthLayout() {
           <Stack.Protected guard={started && (!isSignedIn || entering)}>
             <Stack.Screen name="sign-in" />
             <Stack.Screen name="sign-up" />
+            <Stack.Screen name="google-sign-up" />
           </Stack.Protected>
         </Stack>
       </ThemeProvider>

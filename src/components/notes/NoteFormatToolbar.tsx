@@ -1,5 +1,6 @@
-import { Pressable, ScrollView, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { ScrollView, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 
+import { Pressable } from '@/components/Pressable';
 import { Icon } from '@/components/ui';
 import type { FormatAction } from '@/lib/notes';
 import { useTheme, useThemedStyles } from '@/lib/themeContext';

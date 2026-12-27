@@ -39,9 +39,10 @@ import {
   updateAvatar,
   updateProfile,
   type ProfileUpdate,
+  moveDailyLog,
   updateDailyLog,
 } from '@/lib/api';
-import { compareDailyLogs } from '@/lib/dailyLogs';
+import { compareDailyLogs, type DailyLogDrop } from '@/lib/dailyLogs';
 import { DEFAULT_HOLIDAY_COUNTRY, loadPublicHolidays } from '@/lib/holidays';
 import { hasRoutinesAccess, type RoutinePayload } from '@/lib/routines';
 import type { DailyLogCategory, DailyLogPayload, ReminderPayload } from '@/lib/types';
@@ -119,6 +120,22 @@ export function useSaveDailyLog() {
     mutationFn: ({ id, payload }: { id?: string; payload: DailyLogPayload }) =>
       id ? updateDailyLog(user.userId, id, payload) : createDailyLog(user.userId, payload),
     onSuccess: invalidate,
+  });
+}
+
+/** Saves where a log was dragged to: its place in the list, and its date. */
+export function useMoveDailyLog() {
+  const queryClient = useQueryClient();
+  const { user } = useSignedInUser();
+  const reload = () =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.dailyLogsAll(user.userId) });
+  return useMutation({
+    mutationFn: ({ id, drop }: { id: string; drop: DailyLogDrop }) =>
+      moveDailyLog(user.userId, id, drop),
+    onSuccess: reload,
+    // The list may have changed on another device. Not waited for, so the log
+    // goes back to its place at once.
+    onError: () => void reload(),
   });
 }
 

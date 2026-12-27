@@ -15,7 +15,6 @@ import {
   Alert,
   Keyboard,
   Modal,
-  Pressable,
   StyleSheet,
   View,
   useWindowDimensions,
@@ -33,6 +32,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
+import { Pressable } from '@/components/Pressable';
 import {
   NoteEditor,
   type FormatState,
@@ -543,11 +543,15 @@ export function NoteWidget() {
         <View style={styles.noteField}>
           {/* The draft as it will read, bold, lists and all. */}
           <View style={styles.notePreviewArea}>
-            {hasText ? (
-              <NoteRichText value={text} textStyle={styles.notePreview} />
-            ) : (
-              <Text style={[styles.noteInput, styles.notePlaceholder]}>Write a note...</Text>
-            )}
+            {/* Laid over the area, so a long draft never makes the card taller
+                (and pushes Home under the buttons along the bottom). */}
+            <View style={styles.notePreviewFill}>
+              {hasText ? (
+                <NoteRichText value={text} textStyle={styles.notePreview} />
+              ) : (
+                <Text style={[styles.notePreview, styles.notePlaceholder]}>Write a note...</Text>
+              )}
+            </View>
           </View>
           <View style={styles.noteFooter}>
             <NoteFormatToolbar
@@ -844,15 +848,6 @@ const makeStyles = (palette: Palette) => {
     donutTotal: NUMBER,
     donutLabel: { fontFamily: fonts.medium, fontSize: 10, letterSpacing: 0.2, color: C.muted },
     noteField: { alignSelf: 'stretch', flex: 1, gap: 10 },
-    noteInput: {
-      minHeight: 96,
-      padding: 0,
-      color: colors.text,
-      fontFamily: fonts.regular,
-      fontSize: NOTE_FONT_SIZE,
-      lineHeight: NOTE_LINE_HEIGHT,
-      textAlignVertical: 'top',
-    },
     notePreview: {
       color: colors.text,
       fontFamily: fonts.regular,
@@ -861,6 +856,7 @@ const makeStyles = (palette: Palette) => {
     },
     // The draft fills what the card has to spare, cut off at its foot.
     notePreviewArea: { flex: 1, minHeight: 20, overflow: 'hidden' },
+    notePreviewFill: { position: 'absolute', top: 0, left: 0, right: 0 },
     notePlaceholder: { color: colors.textDim },
     // Solid over the blur, placed and sized by its animation.
     noteEditor: {

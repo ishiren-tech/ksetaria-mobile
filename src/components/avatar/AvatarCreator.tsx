@@ -2,7 +2,6 @@ import { BlurView } from 'expo-blur';
 import { useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
   Modal,
-  Pressable,
   ScrollView,
   StyleSheet,
   View,
@@ -13,6 +12,7 @@ import {
 import Animated, { FadeIn, css, useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Pressable } from '@/components/Pressable';
 import { PrimaryButton, SecondaryButton } from '@/components/auth/AuthUi';
 import { Icon, Text } from '@/components/ui';
 import { AVATAR_CATALOG, AVATAR_CREATOR_COPY } from '@/lib/avatar/catalog';

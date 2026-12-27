@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, StyleSheet, View } from 'react-native';
 
+import { Pressable } from '@/components/Pressable';
 import {
   CardTextInput,
   GlassCardFooter,
@@ -64,8 +65,13 @@ export function NoteComposerCard(props: Props) {
   );
 }
 
+/** Asks before a note is deleted. */
+export function confirmDeleteNote(note: NoteCard, onConfirm: () => void) {
+  confirmDelete({ kind: 'Note', name: note.title }, onConfirm);
+}
+
 function askToDelete(note: NoteCard, onDelete: Props['onDelete'], onClose: () => void) {
-  confirmDelete('Delete this note?', () => {
+  confirmDeleteNote(note, () => {
     onDelete(note)
       .then(onClose)
       .catch(() => undefined);
@@ -149,7 +155,6 @@ function FormPage({ mode, note, onClose, onSubmit, onDelete }: Props) {
       fill
       footer={
         <GlassCardFooter
-          submitLabel={isEdit ? 'Save Note' : 'Add Note'}
           onSubmit={submit}
           onCancel={onClose}
           onDelete={isEdit && note ? () => askToDelete(note, onDelete, onClose) : undefined}

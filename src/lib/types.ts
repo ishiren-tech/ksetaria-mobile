@@ -71,6 +71,8 @@ export type DailyLog = {
   status: TaskStatusValue;
   remarks: string;
   reference: string;
+  /** Its place among its date's logs, once they have been dragged into an order. */
+  order?: number | null;
   createdOn: string;
 };
 

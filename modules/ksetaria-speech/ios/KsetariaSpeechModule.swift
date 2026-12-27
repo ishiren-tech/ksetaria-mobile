@@ -161,6 +161,9 @@ public class KsetariaSpeechModule: Module {
       mode: .default,
       options: [.defaultToSpeaker, .allowBluetoothA2DP, .mixWithOthers]
     )
+    // iOS silences every vibration in the app while its microphone is on,
+    // unless it is asked not to. Listening works without it, so never fail for it.
+    try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
     try session.setActive(true)
 
     let input = engine.inputNode

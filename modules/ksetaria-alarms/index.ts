@@ -43,6 +43,8 @@ type NativeModule = {
   authorizationState(): AlarmAuthorization;
   requestAuthorization(): Promise<AlarmAuthorization>;
   schedule(options: ScheduleAlarmOptions): Promise<string>;
+  scheduleFocus(options: { title: string; fireDate: number }): Promise<string>;
+  clearFocus?(): void;
   cancel(id: string): void;
   stop(id: string): void;
   forget(id: string): void;
@@ -65,6 +67,14 @@ export const ReminderAlarms = {
     if (!native) throw new Error('Alarms are not available on this device');
     return native.schedule(options);
   },
+  /** A Focus circle's end: rings like a reminder, no Snooze, never in `list`. */
+  scheduleFocus: async (title: string, fireDate: number) => {
+    // A build from before Focus alarms has the module without this.
+    if (!native?.scheduleFocus) throw new Error('Alarms are not available on this device');
+    return native.scheduleFocus({ title, fireDate });
+  },
+  /** Takes away every Focus alarm a closed app left set. */
+  clearFocus: () => native?.clearFocus?.(),
   cancel: (id: string) => native?.cancel(id),
   stop: (id: string) => native?.stop(id),
   forget: (id: string) => native?.forget(id),

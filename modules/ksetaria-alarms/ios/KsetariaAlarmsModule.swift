@@ -15,10 +15,20 @@ import AlarmKit
  * after the tap), and by 10 more while that is still past. Its record is then
  * marked `snoozed`, for the app to move the reminder's Remind at to match.
  *
+ * Focus circles ring the same way (scheduleFocus), with no Snooze and no record.
+ *
  * The system keeps only the alarm, so the module keeps a small record of which
  * reminder each alarm belongs to. `list` returns those records with the
  * alarm's current state; one whose alarm is gone after its time was closed.
  */
+
+/** A Focus circle's end: just a title and a time (see scheduleFocus). */
+struct FocusAlarmOptions: Record {
+  @Field var title: String = ""
+  @Field var stopLabel: String = "Stop"
+  /** When it rings, in milliseconds since 1970. */
+  @Field var fireDate: Double = 0
+}
 
 struct ScheduleOptions: Record {
   @Field var reminderId: String = ""
@@ -96,6 +106,68 @@ public class KsetariaAlarmsModule: Module {
       }
       #endif
       throw Exception(name: "AlarmsUnsupported", description: "Alarms need iOS 26 or later")
+    }
+
+    /**
+     * A Focus circle's end, rung like a reminder's alarm but with no Snooze,
+     * and kept out of the reminders' records (`list` never shows it): the
+     * Focus timer keeps its ids and takes it away with `stop`.
+     */
+    AsyncFunction("scheduleFocus") { (options: FocusAlarmOptions) async throws -> String in
+      #if canImport(AlarmKit)
+      if #available(iOS 26.0, *) {
+        let manager = AlarmManager.shared
+        if manager.authorizationState == .notDetermined {
+          _ = try await manager.requestAuthorization()
+        }
+        guard manager.authorizationState == .authorized else {
+          throw Exception(name: "AlarmsNotAuthorized", description: "Alarms are not allowed for Ksetaria")
+        }
+        let id = UUID()
+        // The stop button is given as the reminders' is: the title-only form
+        // needs iOS 26.1, and 26.1 on draws its own.
+        let alert = AlarmPresentation.Alert(
+          title: LocalizedStringResource(String.LocalizationValue(options.title)),
+          stopButton: AlarmButton(
+            text: LocalizedStringResource(String.LocalizationValue(options.stopLabel)),
+            textColor: .white,
+            systemImageName: "xmark"
+          )
+        )
+        let attributes = AlarmAttributes<ReminderAlarmMetadata>(
+          presentation: AlarmPresentation(alert: alert),
+          metadata: ReminderAlarmMetadata(),
+          tintColor: Color(red: 0.392, green: 0.455, blue: 0.545)
+        )
+        let configuration = AlarmManager.AlarmConfiguration<ReminderAlarmMetadata>(
+          schedule: .fixed(Date(timeIntervalSince1970: options.fireDate / 1000)),
+          attributes: attributes
+        )
+        _ = try await manager.schedule(id: id, configuration: configuration)
+        Self.rememberFocus(id.uuidString)
+        return id.uuidString
+      }
+      #endif
+      throw Exception(name: "AlarmsUnsupported", description: "Alarms need iOS 26 or later")
+    }
+
+    /**
+     * Takes away every Focus alarm still set. The app calls it as it starts:
+     * a session lives only while the app runs, so any left were set by one
+     * that was closed or killed, and would otherwise ring for nothing.
+     */
+    Function("clearFocus") { () in
+      #if canImport(AlarmKit)
+      if #available(iOS 26.0, *) {
+        for id in Self.focusIds() {
+          if let uuid = UUID(uuidString: id) {
+            try? AlarmManager.shared.stop(id: uuid)
+            try? AlarmManager.shared.cancel(id: uuid)
+          }
+        }
+      }
+      #endif
+      UserDefaults.standard.removeObject(forKey: Self.focusKey)
     }
 
     /** Takes an alarm away (not ringing yet) and forgets it. */
@@ -235,6 +307,19 @@ public class KsetariaAlarmsModule: Module {
     var records = readRecords()
     records.removeValue(forKey: id)
     writeRecords(records)
+    UserDefaults.standard.set(focusIds().filter { $0 != id }, forKey: focusKey)
+  }
+
+  // --- Focus alarms: just their ids, to take away any a closed app left ---
+
+  private static let focusKey = "ksetaria.focusAlarms"
+
+  static func focusIds() -> [String] {
+    UserDefaults.standard.stringArray(forKey: focusKey) ?? []
+  }
+
+  static func rememberFocus(_ id: String) {
+    UserDefaults.standard.set(focusIds() + [id], forKey: focusKey)
   }
 
   private static func list() -> [[String: Any]] {

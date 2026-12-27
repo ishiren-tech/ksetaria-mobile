@@ -1,6 +1,13 @@
 import { BlurView } from 'expo-blur';
-import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ComponentRef,
+  type ReactNode,
+} from 'react';
+import { StyleSheet, View } from 'react-native';
 import {
   GestureDetector,
   useCompetingGestures,
@@ -17,6 +24,9 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { Pressable } from '@/components/Pressable';
+import { SelectMenu, type Anchor, type SelectOption } from '@/components/app/HeaderControls';
+import { tapHaptic } from '@/lib/haptics';
 import { Icon } from '@/components/ui';
 import { useTheme } from '@/lib/themeContext';
 
@@ -26,7 +36,8 @@ import { useTheme } from '@/lib/themeContext';
  *  - drag it left and the actions open up beside it, wider as it goes;
  *    let go past half way, or flick it, and it stays open; else it closes;
  *  - a tap on the open row, a swipe back, or opening another row closes it;
- *  - a tap on an action closes the row, then does the action.
+ *  - a tap on an action closes the row, then does the action; one with a menu
+ *    (a log's status) opens it first, and closes the row once one is chosen.
  * Another gesture on the row (Daily Logs' hold-to-drag) competes with the
  * swipe: whichever starts first wins.
  * The actions are only built while the row is away from its place: each is
@@ -40,8 +51,55 @@ export type SwipeAction = {
   ios: ComponentProps<typeof Icon>['ios'];
   android: ComponentProps<typeof Icon>['android'];
   color: string;
-  onPress: () => void;
+  onPress?: () => void;
+  /** Opens a menu under the button instead of acting at once. */
+  menu?: {
+    value: number;
+    options: readonly SelectOption<number>[];
+    onChange: (value: number) => void;
+  };
 };
+
+/**
+ * The row tools Daily Logs, Reminders, Routines and Notes share: Edit,
+ * Duplicate and Delete, each in its own colour.
+ */
+export function rowToolActions({
+  onEdit,
+  onDuplicate,
+  onDelete,
+}: {
+  onEdit: () => void;
+  onDuplicate: () => void;
+  onDelete: () => void;
+}): SwipeAction[] {
+  return [
+    {
+      key: 'edit',
+      label: 'Edit',
+      ios: 'pencil',
+      android: 'edit',
+      color: '#a1a1aa',
+      onPress: onEdit,
+    },
+    {
+      key: 'duplicate',
+      label: 'Duplicate',
+      ios: 'plus.square.on.square',
+      android: 'content_copy',
+      color: '#38bdf8',
+      onPress: onDuplicate,
+    },
+    {
+      key: 'delete',
+      label: 'Delete',
+      ios: 'trash.fill',
+      android: 'delete',
+      color: '#f87171',
+      onPress: onDelete,
+    },
+  ];
+}
 
 /** Each action's width when the row is fully open. */
 const ACTION_WIDTH = 60;
@@ -49,6 +107,8 @@ const ACTION_WIDTH = 60;
 const GAP = 8;
 /** Just short of critically damped: quick, with no wobble. */
 const SPRING = { stiffness: 340, damping: 34, mass: 1 };
+/** How far sideways the finger goes before it is a swipe, not a tap. */
+const SWIPE_START = 12;
 /** A flick faster than this (points per second) opens or closes the row. */
 const FLICK = 450;
 
@@ -76,6 +136,8 @@ export function SwipeActions({
   // Where the row is heading, so a change it made itself isn't sprung twice.
   const target = useSharedValue(0);
 
+  const touchStartX = useRef(0);
+
   // Closed or opened from outside (another row opened, the list scrolled).
   useEffect(() => {
     const to = open ? -width : 0;
@@ -84,10 +146,15 @@ export function SwipeActions({
     offset.set(withSpring(to, SPRING));
   }, [open, width, offset, target]);
 
+  // Felt as the swipe opens or closes the row, not when it falls back.
+  const settle = (next: boolean) => {
+    if (next !== open) tapHaptic();
+    onOpenChange(next);
+  };
   const swipe = usePanGesture({
     enabled,
     // Sideways only: moving up or down first leaves it to the list's scroll.
-    activeOffsetX: [-12, 12],
+    activeOffsetX: [-SWIPE_START, SWIPE_START],
     failOffsetY: [-10, 10],
     onActivate: (event) => {
       'worklet';
@@ -110,24 +177,56 @@ export function SwipeActions({
       target.set(to);
       // Carrying on at the finger's speed.
       offset.set(withSpring(to, { ...SPRING, velocity: event.velocityX }));
-      scheduleOnRN(onOpenChange, shouldOpen);
+      scheduleOnRN(settle, shouldOpen);
     },
   });
   const composed = useCompetingGestures(swipe, ...(competeWith ? [competeWith] : []));
 
   const rowStyle = useAnimatedStyle(() => ({ transform: [{ translateX: offset.get() }] }));
 
-  function run(action: SwipeAction) {
+  const [menuAnchor, setMenuAnchor] = useState<Anchor | null>(null);
+  const menu = actions.find((action) => action.menu)?.menu;
+
+  function run(action: SwipeAction, anchor: Anchor) {
+    if (action.menu) {
+      setMenuAnchor(anchor);
+      return;
+    }
     onOpenChange(false);
-    action.onPress();
+    action.onPress?.();
   }
 
   return (
     <View>
       <ActionTray actions={actions} open={open} offset={offset} width={width} onRun={run} />
       <GestureDetector gesture={composed}>
-        <Animated.View style={rowStyle}>{children}</Animated.View>
+        <Animated.View
+          style={rowStyle}
+          // The row's own press must not also fire as a swipe ends: it would
+          // close the row just opened. Taking the touch from it cancels it.
+          onStartShouldSetResponderCapture={(event) => {
+            touchStartX.current = event.nativeEvent.pageX;
+            return false;
+          }}
+          onMoveShouldSetResponderCapture={(event) =>
+            enabled && Math.abs(event.nativeEvent.pageX - touchStartX.current) > SWIPE_START
+          }>
+          {children}
+        </Animated.View>
       </GestureDetector>
+      {menu ? (
+        <SelectMenu
+          anchor={menuAnchor}
+          value={menu.value}
+          options={menu.options}
+          onChoose={(value) => {
+            setMenuAnchor(null);
+            onOpenChange(false);
+            if (value !== menu.value) menu.onChange(value);
+          }}
+          onClose={() => setMenuAnchor(null)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -148,7 +247,7 @@ function ActionTray({
   open: boolean;
   offset: SharedValue<number>;
   width: number;
-  onRun: (action: SwipeAction) => void;
+  onRun: (action: SwipeAction, anchor: Anchor) => void;
 }) {
   const [moved, setMoved] = useState(open);
   useAnimatedReaction(
@@ -168,7 +267,7 @@ function ActionTray({
           count={actions.length}
           offset={offset}
           fullWidth={width}
-          onPress={() => onRun(action)}
+          onPress={(anchor) => onRun(action, anchor)}
         />
       ))}
     </View>
@@ -188,9 +287,10 @@ function ActionButton({
   count: number;
   offset: SharedValue<number>;
   fullWidth: number;
-  onPress: () => void;
+  onPress: (anchor: Anchor) => void;
 }) {
   const palette = useTheme();
+  const buttonRef = useRef<ComponentRef<typeof View>>(null);
   // Moved, never resized, so nothing is laid out again as the row slides:
   // the actions share the space the row has uncovered, the first one at the
   // row's edge, fanning out to their places as it opens.
@@ -209,7 +309,12 @@ function ActionButton({
   return (
     <Animated.View style={[styles.actionSlot, buttonStyle]}>
       <Pressable
-        onPress={onPress}
+        ref={buttonRef}
+        onPress={() =>
+          buttonRef.current?.measureInWindow((x, y, width, height) =>
+            onPress({ x, y, width, height })
+          )
+        }
         accessibilityRole="button"
         accessibilityLabel={action.label}
         style={({ pressed }) => [

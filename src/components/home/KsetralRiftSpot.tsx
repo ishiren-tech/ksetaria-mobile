@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
+import { Pressable } from '@/components/Pressable';
 import { useSignedInUser } from '@/auth/AuthProvider';
 import { TypewriterMessagePopup } from '@/components/app/TypewriterMessagePopup';
 import { activeFamiliarKey, getActiveFamiliar, type ActiveFamiliar } from '@/lib/familiar';

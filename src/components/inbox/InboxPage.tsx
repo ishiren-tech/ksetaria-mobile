@@ -1,6 +1,7 @@
+import { Pressable } from '@/components/Pressable';
 import { FolderTabs, folderLine } from '@/components/app/FolderTabs';
 import { useState, type ComponentProps } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import {

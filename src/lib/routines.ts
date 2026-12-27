@@ -431,11 +431,11 @@ function routineDayPart(routine: Routine) {
 }
 
 /** themes/noir/routines.css */
-export const ROUTINE_COLUMN_TONE: Record<RoutineTone, { color: string; soft: string }> = {
-  daily: { color: '#fb923c', soft: 'rgba(251, 146, 60, 0.14)' },
-  weekly: { color: '#60a5fa', soft: 'rgba(96, 165, 250, 0.16)' },
-  monthly: { color: '#4ade80', soft: 'rgba(74, 222, 128, 0.14)' },
-  yearly: { color: '#facc15', soft: 'rgba(250, 204, 21, 0.14)' },
+export const ROUTINE_COLUMN_TONE: Record<RoutineTone, { color: string; light: string }> = {
+  daily: { color: '#facc15', light: '#fef08a' },
+  weekly: { color: '#4ade80', light: '#bbf7d0' },
+  monthly: { color: '#60a5fa', light: '#bfdbfe' },
+  yearly: { color: '#c084fc', light: '#d8b4fe' },
 };
 
 const DAY_PART_COLOR = {
@@ -466,37 +466,15 @@ export function routineRowTone(routine: Routine, fallback: string) {
   return routine.dayOfWeek ? (WEEKDAY_COLOR[routine.dayOfWeek - 1] ?? fallback) : fallback;
 }
 
-/** The block a row joins: its weekday, date, month, or a daily one's part of the day. */
-function routineGroupKey(routine: Routine) {
-  if (Number(routine.type) === RoutineType.Yearly) {
-    const due = parseReminderTime(routine.dueDateTime);
-    return due ? `month-${due.getMonth() + 1}` : '';
-  }
-  return routineScheduleParts(routine).day || routineDayPart(routine) || '';
-}
-
 export type RoutineRow = {
   routine: Routine;
   day: string;
   time: string;
-  isGroupStart: boolean;
-  isGroupEnd: boolean;
-  /** The same day as the row above, left off as a timetable would. */
-  isDayRepeated: boolean;
 };
 
+/** Each routine on a row of its own, with its day and time. */
 export function toRoutineRows(routines: Routine[]): RoutineRow[] {
-  const rows = routines.map((routine) => ({
-    routine,
-    ...routineScheduleParts(routine),
-    key: routineGroupKey(routine),
-  }));
-  return rows.map(({ key, ...row }, index) => ({
-    ...row,
-    isGroupStart: index === 0 || rows[index - 1].key !== key,
-    isGroupEnd: index === rows.length - 1 || rows[index + 1].key !== key,
-    isDayRepeated: index > 0 && rows[index - 1].day === row.day,
-  }));
+  return routines.map((routine) => ({ routine, ...routineScheduleParts(routine) }));
 }
 
 export function routineMatchesSearch(routine: Routine, query: string) {

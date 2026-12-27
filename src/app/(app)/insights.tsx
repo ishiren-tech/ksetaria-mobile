@@ -1,7 +1,6 @@
 import { router } from 'expo-router';
 import { useMemo, useState, type ComponentProps, type ReactNode } from 'react';
 import {
-  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -11,6 +10,7 @@ import {
 } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
+import { Pressable } from '@/components/Pressable';
 import { useSignedInUser } from '@/auth/AuthProvider';
 import { AppPage } from '@/components/app/AppPage';
 import { SelectField, type SelectOption } from '@/components/app/HeaderControls';
@@ -56,6 +56,7 @@ import {
   type Spotlight,
 } from '@/lib/insights';
 import { useDailyLogList } from '@/lib/queries';
+import { usePullToRefresh } from '@/lib/usePullToRefresh';
 import { fonts, themeColor, type Palette } from '@/theme';
 import { useTheme, useThemedStyles } from '@/lib/themeContext';
 
@@ -103,6 +104,7 @@ export default function InsightsScreen() {
   const [year, setYear] = useState(now.getFullYear());
 
   const logsQuery = useDailyLogList(NO_LOGS_SCOPE);
+  const pullToRefresh = usePullToRefresh(logsQuery.refetch);
   const rows = useMemo(() => logsQuery.data ?? [], [logsQuery.data]);
   const isLoading = logsQuery.isPending;
 
@@ -196,13 +198,7 @@ export default function InsightsScreen() {
       <ScrollView
         contentContainerStyle={styles.page}
         showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={logsQuery.isRefetching}
-            onRefresh={() => void logsQuery.refetch()}
-            tintColor={palette.textMuted}
-          />
-        }>
+        refreshControl={<RefreshControl {...pullToRefresh} tintColor={palette.textMuted} />}>
         {logsQuery.isError ? (
           <Text style={styles.error} accessibilityRole="alert">
             {logsQuery.error.message || 'Failed to load daily logs.'}

@@ -17,8 +17,6 @@ import { Text } from '@/components/ui';
 import type { CustomHolidayPayload } from '@/lib/api';
 import {
   ADD_HOLIDAY_LABEL,
-  ADD_HOLIDAY_SUBMIT_LABEL,
-  EDIT_HOLIDAY_BUTTON_LABEL,
   EDIT_HOLIDAY_LABEL,
   HOLIDAY_DETAILS_LABEL,
   formatCustomHolidayName,
@@ -72,7 +70,7 @@ export function HolidayCard(props: Props) {
 }
 
 function askToDelete(entry: CustomHoliday, onDelete: Props['onDelete'], onClose: () => void) {
-  confirmDelete('Delete this holiday?', () => {
+  confirmDelete({ kind: 'Holiday', name: entry.name }, () => {
     onDelete(entry)
       .then(onClose)
       .catch(() => undefined);
@@ -165,7 +163,6 @@ function FormCard({ mode, dateKey, entry, onClose, onSubmit, onDelete }: Props) 
       error={error}
       footer={
         <GlassCardFooter
-          submitLabel={isEdit ? EDIT_HOLIDAY_BUTTON_LABEL : ADD_HOLIDAY_SUBMIT_LABEL}
           onSubmit={submit}
           onCancel={onClose}
           onDelete={isEdit && entry ? () => askToDelete(entry, onDelete, onClose) : undefined}

@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+} from 'react';
 import {
   StyleSheet,
   View,
@@ -13,21 +21,22 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import { SwipeActions, type SwipeAction } from '@/components/app/SwipeActions';
 import { DailyLogRow } from '@/components/dailyLogs/DailyLogRow';
+import { dailyLogEntries, dropOnEntry, type DailyLogDrop } from '@/lib/dailyLogs';
 import type { DailyLog } from '@/lib/types';
 import { useThemedStyles } from '@/lib/themeContext';
 import type { Palette } from '@/theme';
 
 /*
- * Moving a daily log to another date by dragging it, after ksetaria-web's
- * useDailyLogRowDateDrag:
+ * Putting daily logs in order, and moving them to another date, by dragging.
+ * After ksetaria-web's useDailyLogRowDateDrag, which only changes the date:
  *  - hold a log for a moment and it lifts: a copy follows the finger and the
- *    log itself fades where it was. Moving before then scrolls the list
+ *    log itself is hidden where it was. Moving before then scrolls the list
  *    instead, as moving before the long press cancels the drag on the web;
- *  - the date under the finger (its heading or any of its logs) lights up
- *    as the drop target, and holding near the list's top or bottom edge
- *    scrolls it, to reach dates off screen;
- *  - letting go over another date moves the log there; anywhere else puts
- *    it back. The tap that ends a drag does not open the log.
+ *  - the logs and headings it passes slide out of the way, leaving a gap
+ *    where it will go, and another date's logs light up. Holding near the
+ *    list's top or bottom edge scrolls it, to reach logs off screen;
+ *  - letting go puts the log in the gap; away from the list it goes back. The
+ *    tap that ends a drag does not open the log.
  */
 
 /** ksetaria-web/src/data/dailyLogTable.js DAILY_LOG_ROW_DATE_DRAG_LONG_PRESS_MS */
@@ -36,26 +45,35 @@ const LONG_PRESS_MS = 450;
 const AUTO_SCROLL_EDGE = 72;
 /** Points per frame at the very edge; slower further in. */
 const AUTO_SCROLL_MAX_SPEED = 14;
-/** Half the gap between logs, so a finger between two still finds a date. */
-const HIT_SLOP = 5;
+/** The list's space between two logs (its contentContainerStyle's gap). */
+export const DAILY_LOG_GAP = 8;
+/** A finger this far from any log or heading, as below a short list, is on none. */
+const REACH = 40;
+/** How long the logs take to slide out of the way. */
+const SLIDE_MS = 160;
 /** A press that ends this soon after a drag belongs to the drag. */
 const PRESS_AFTER_DRAG_MS = 400;
 
 type ViewNode = ComponentRef<typeof View>;
 type ListNode = SectionList<DailyLog, { key: string; title: string }>;
-type Target = { node: ViewNode; date: string };
-type Frame = { left: number; top: number; width: number };
-type Session = { log: DailyLog; fingerY: number; date: string | null };
+/** A log, or without one the heading of a date. */
+type Target = { node: ViewNode; date: string; id?: string };
+type Frame = { left: number; top: number; width: number; height: number };
+type Drop = DailyLogDrop & { to: number };
+type Session = { log: DailyLog; fingerY: number; drop: Drop | null };
 
-export type DailyLogDateDrag = ReturnType<typeof useDailyLogDateDrag>;
+export type DailyLogDrag = ReturnType<typeof useDailyLogDrag>;
 
-export function useDailyLogDateDrag({
+export function useDailyLogDrag({
   enabled,
-  onDropDate,
+  rows,
+  onDrop,
 }: {
   /** Off for deleted logs, which are read only, and while a move is saving. */
   enabled: boolean;
-  onDropDate: (log: DailyLog, date: string) => void;
+  /** The logs as listed, top to bottom. */
+  rows: DailyLog[];
+  onDrop: (log: DailyLog, drop: DailyLogDrop) => void;
 }) {
   const areaRef = useRef<ViewNode | null>(null);
   const listRef = useRef<ListNode | null>(null);
@@ -63,25 +81,28 @@ export function useDailyLogDateDrag({
   const scroll = useRef({ offset: 0, content: 0, viewport: 0 });
   const session = useRef<Session | null>(null);
   const lastDragEnd = useRef(0);
-  const onDropRef = useRef(onDropDate);
+  const onDropRef = useRef(onDrop);
+  const entries = useMemo(() => dailyLogEntries(rows), [rows]);
+  const entriesRef = useRef(entries);
   useEffect(() => {
-    onDropRef.current = onDropDate;
+    onDropRef.current = onDrop;
+    entriesRef.current = entries;
   });
 
   const [dragging, setDragging] = useState<{
     log: DailyLog;
     frame: Frame;
   } | null>(null);
-  const [dropDate, setDropDate] = useState<string | null>(null);
+  const [drop, setDrop] = useState<Drop | null>(null);
   // Where the finger was when the log lifted, and where it is now.
   const startY = useSharedValue(0);
   const fingerY = useSharedValue(0);
 
   /** Every heading and log on screen, by key, with the date it stands for. */
   const register = useCallback(
-    (key: string, date: string) => (node: ViewNode | null) => {
+    (key: string, date: string, id?: string) => (node: ViewNode | null) => {
       if (!node) return;
-      targets.current.set(key, { node, date });
+      targets.current.set(key, { node, date, id });
       return () => {
         if (targets.current.get(key)?.node === node) targets.current.delete(key);
       };
@@ -89,43 +110,50 @@ export function useDailyLogDateDrag({
     []
   );
 
-  /** The date under the finger: its heading or one of its logs, in the list. */
-  const dateAt = useCallback((y: number): string | null => {
+  /**
+   * Where the log would go if let go now; null when that is no move. Measured
+   * where the logs are laid out, not where they have slid to.
+   */
+  const dropAt = useCallback((log: DailyLog, y: number): Drop | null => {
     const area = areaRef.current?.getBoundingClientRect();
     if (!area || y < area.top || y > area.bottom) return null;
-    for (const { node, date } of targets.current.values()) {
-      const rect = node.getBoundingClientRect();
-      if (y >= rect.top - HIT_SLOP && y <= rect.bottom + HIT_SLOP) return date;
+    let nearest: { target: Target; distance: number } | null = null;
+    for (const target of targets.current.values()) {
+      const rect = target.node.getBoundingClientRect();
+      const distance = Math.max(rect.top - y, y - rect.bottom, 0);
+      if (distance < (nearest?.distance ?? REACH)) nearest = { target, distance };
     }
-    return null;
+    if (!nearest) return null;
+    const { date, id = null } = nearest.target;
+    const to = entriesRef.current.findIndex((entry) => entry.date === date && entry.id === id);
+    return to < 0 ? null : dropOnEntry(entriesRef.current, log.id, to);
   }, []);
 
   const updateTarget = useCallback(() => {
     const current = session.current;
     if (!current) return;
-    const date = dateAt(current.fingerY);
-    // Its own date is no move at all.
-    const next = date && date !== current.log.date ? date : null;
-    if (next !== current.date) {
-      current.date = next;
-      setDropDate(next);
+    const next = dropAt(current.log, current.fingerY);
+    if (next?.to !== current.drop?.to) {
+      current.drop = next;
+      setDrop(next);
     }
-  }, [dateAt]);
+  }, [dropAt]);
 
   const start = useCallback((log: DailyLog, y: number) => {
     const row = targets.current.get(rowKey(log))?.node.getBoundingClientRect();
     const area = areaRef.current?.getBoundingClientRect();
     if (!row || !area || session.current) return;
-    session.current = { log, fingerY: y, date: null };
+    session.current = { log, fingerY: y, drop: null };
     setDragging({
       log,
       frame: {
         left: row.left - area.left,
         top: row.top - area.top,
         width: row.width,
+        height: row.height,
       },
     });
-    setDropDate(null);
+    setDrop(null);
   }, []);
 
   const move = useCallback(
@@ -143,8 +171,8 @@ export function useDailyLogDateDrag({
     session.current = null;
     lastDragEnd.current = Date.now();
     setDragging(null);
-    setDropDate(null);
-    if (!canceled && current.date) onDropRef.current(current.log, current.date);
+    setDrop(null);
+    if (!canceled && current.drop) onDropRef.current(current.log, current.drop);
   }, []);
 
   // While a log is lifted and the finger is near the list's top or bottom,
@@ -195,18 +223,32 @@ export function useDailyLogDateDrag({
     []
   );
 
+  /** How far a log, or a date's heading, slides to leave the gap. */
+  const slideOf = (date: string, id: string | null = null): number => {
+    if (!dragging || !drop) return 0;
+    const from = entries.findIndex((entry) => entry.id === dragging.log.id);
+    const index = entries.findIndex((entry) => entry.date === date && entry.id === id);
+    const distance = dragging.frame.height + DAILY_LOG_GAP;
+    if (index > from && index <= drop.to) return -distance;
+    if (index < from && index >= drop.to) return distance;
+    return 0;
+  };
+
   return {
     enabled,
+    slideOf,
     dragging,
     draggingId: dragging?.log.id ?? null,
-    dropDate,
+    drop,
+    /** The date it would move to, when not its own. */
+    dropDate: drop && drop.date !== dragging?.log.date ? drop.date : null,
     startY,
     fingerY,
     start,
     move,
     end,
     isDragPress,
-    registerRow: (log: DailyLog) => register(rowKey(log), log.date),
+    registerRow: (log: DailyLog) => register(rowKey(log), log.date, log.id),
     registerDate: (date: string) => register(`date:${date}`, date),
     /** The list's container, which the lifted copy moves over. */
     attachArea: setArea,
@@ -232,7 +274,30 @@ function rowKey(log: DailyLog) {
   return `log:${log.id}`;
 }
 
-/** A log in the list that can be held and dragged to another date. */
+/** Slides a log or heading aside during a drag. Goes inside the view the drag measures. */
+export function DailyLogSlide({
+  drag,
+  by,
+  children,
+}: {
+  drag: DailyLogDrag;
+  by: number;
+  children: ReactNode;
+}) {
+  return (
+    <Animated.View
+      style={{
+        transform: [{ translateY: by }],
+        transitionProperty: 'transform',
+        // At once when the drag ends: the list itself is then in that order.
+        transitionDuration: drag.dragging ? SLIDE_MS : 0,
+      }}>
+      {children}
+    </Animated.View>
+  );
+}
+
+/** A log in the list that can be held and dragged. */
 export function DraggableDailyLogRow({
   log,
   index,
@@ -242,9 +307,9 @@ export function DraggableDailyLogRow({
 }: {
   log: DailyLog;
   index: number;
-  drag: DailyLogDateDrag;
+  drag: DailyLogDrag;
   onPress?: () => void;
-  /** Its swipe-left actions (Edit, Duplicate, Delete); none for deleted logs. */
+  /** Its swipe-left actions (status, Edit, Duplicate, Delete); none for deleted logs. */
   swipe?: {
     actions: SwipeAction[];
     open: boolean;
@@ -277,30 +342,32 @@ export function DraggableDailyLogRow({
   const isOpen = swipe?.open ?? false;
   return (
     <View ref={drag.registerRow(log)}>
-      <SwipeActions
-        actions={swipe?.actions ?? []}
-        open={isOpen}
-        onOpenChange={swipe?.onOpenChange ?? (() => {})}
-        enabled={swipe != null && !drag.dragging}
-        competeWith={gesture}>
-        <DailyLogRow
-          log={log}
-          index={index}
-          appearance={isDragging ? 'dragging' : drag.dropDate === log.date ? 'target' : undefined}
-          onPress={
-            // A tap on an open row only closes it, as in Notes.
-            isOpen
-              ? () => swipe?.onOpenChange(false)
-              : onPress && (() => !drag.isDragPress() && onPress())
-          }
-        />
-      </SwipeActions>
+      <DailyLogSlide drag={drag} by={drag.slideOf(log.date, log.id)}>
+        <SwipeActions
+          actions={swipe?.actions ?? []}
+          open={isOpen}
+          onOpenChange={swipe?.onOpenChange ?? (() => {})}
+          enabled={swipe != null && !drag.dragging}
+          competeWith={gesture}>
+          <DailyLogRow
+            log={log}
+            index={index}
+            appearance={isDragging ? 'dragging' : drag.dropDate === log.date ? 'target' : undefined}
+            onPress={
+              // A tap on an open row only closes it, as in Notes.
+              isOpen
+                ? () => swipe?.onOpenChange(false)
+                : onPress && (() => !drag.isDragPress() && onPress())
+            }
+          />
+        </SwipeActions>
+      </DailyLogSlide>
     </View>
   );
 }
 
 /** The lifted copy of the log being dragged, following the finger over the list. */
-export function DailyLogDragGhost({ drag }: { drag: DailyLogDateDrag }) {
+export function DailyLogDragGhost({ drag }: { drag: DailyLogDrag }) {
   const styles = useThemedStyles(makeStyles);
   const { startY, fingerY } = drag;
   const follow = useAnimatedStyle(() => ({

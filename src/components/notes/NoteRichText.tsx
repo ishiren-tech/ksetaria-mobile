@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react';
-import { Pressable, Text as RNText, StyleSheet, View, type TextStyle } from 'react-native';
+import { Text as RNText, StyleSheet, View, type TextStyle } from 'react-native';
 
+import { Pressable } from '@/components/Pressable';
 import { Icon, Text } from '@/components/ui';
 import { fonts, type Palette } from '@/theme';
 import { parseInline, parseNote, type NoteBlock } from '@/lib/notes';

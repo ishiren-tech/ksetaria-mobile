@@ -1,10 +1,16 @@
 import { useMemo, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { Alert, FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
+import { Pressable } from '@/components/Pressable';
 import { AppPage } from '@/components/app/AppPage';
+import { SwipeActions, rowToolActions } from '@/components/app/SwipeActions';
 import { HeaderAddButton, SearchField } from '@/components/app/HeaderControls';
-import { NoteComposerCard, type NoteCardMode } from '@/components/notes/NoteComposerCard';
+import {
+  NoteComposerCard,
+  confirmDeleteNote,
+  type NoteCardMode,
+} from '@/components/notes/NoteComposerCard';
 import { NoteRichText } from '@/components/notes/NoteRichText';
 import { Icon, Text } from '@/components/ui';
 import {
@@ -17,6 +23,7 @@ import {
 } from '@/lib/notes';
 import { listItemEntering } from '@/lib/listAnimation';
 import { useCreateNote, useDeleteNote, useNotes, useUpdateNote } from '@/lib/queries';
+import { usePullToRefresh } from '@/lib/usePullToRefresh';
 import { fonts, type Palette } from '@/theme';
 import { useTheme, useThemedStyles } from '@/lib/themeContext';
 
@@ -43,8 +50,11 @@ export default function NotesScreen() {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<NoteCardMode>('create');
   const [active, setActive] = useState<NoteCard | null>(null);
+  // The one note whose swipe tools are open, if any.
+  const [swipedId, setSwipedId] = useState<string | null>(null);
 
   const notesQuery = useNotes();
+  const pullToRefresh = usePullToRefresh(notesQuery.refetch);
   const createNote = useCreateNote();
   const updateNote = useUpdateNote();
   const deleteNote = useDeleteNote();
@@ -64,6 +74,17 @@ export default function NotesScreen() {
   async function submit(values: { title: string; body: string; accent: NoteAccent }) {
     if (mode === 'edit' && active) await updateNote.mutateAsync({ id: active.id, payload: values });
     else await createNote.mutateAsync(values);
+  }
+
+  async function duplicate(note: NoteCard) {
+    try {
+      await createNote.mutateAsync({ title: note.title, body: note.body, accent: note.accent });
+    } catch (error) {
+      Alert.alert(
+        'Could not duplicate the note',
+        error instanceof Error ? error.message : 'Please try again.'
+      );
+    }
   }
 
   /** Ticked while reading: moved at once, put back if the save fails. */
@@ -110,17 +131,43 @@ export default function NotesScreen() {
           data={notes}
           keyExtractor={(note) => note.id}
           contentContainerStyle={[styles.list, notes.length === 0 && styles.listEmpty]}
-          renderItem={({ item, index }) => (
-            <NoteCardView
-              note={item}
-              index={index}
-              onPress={() => {
-                setActive(item);
-                setMode('view');
-                setOpen(true);
-              }}
-            />
-          )}
+          renderItem={({ item, index }) => {
+            const isOpen = swipedId === item.id;
+            return (
+              // Swiped left, as in Daily Logs: edit, duplicate or delete.
+              <SwipeActions
+                actions={rowToolActions({
+                  onEdit: () => {
+                    setActive(item);
+                    setMode('edit');
+                    setOpen(true);
+                  },
+                  onDuplicate: () => void duplicate(item),
+                  onDelete: () => confirmDeleteNote(item, () => deleteNote.mutate(item.id)),
+                })}
+                open={isOpen}
+                onOpenChange={(next) =>
+                  setSwipedId((current) => (next ? item.id : current === item.id ? null : current))
+                }>
+                <NoteCardView
+                  note={item}
+                  index={index}
+                  // A tap on an open card only closes it.
+                  onPress={
+                    isOpen
+                      ? () => setSwipedId(null)
+                      : () => {
+                          setActive(item);
+                          setMode('view');
+                          setOpen(true);
+                        }
+                  }
+                />
+              </SwipeActions>
+            );
+          }}
+          extraData={swipedId}
+          onScrollBeginDrag={() => setSwipedId(null)}
           ListEmptyComponent={
             <View style={styles.empty} accessibilityLiveRegion="polite">
               <Icon ios="book.closed" android="menu_book" size={40} color={palette.textMuted} />
@@ -129,13 +176,7 @@ export default function NotesScreen() {
               </Text>
             </View>
           }
-          refreshControl={
-            <RefreshControl
-              refreshing={notesQuery.isRefetching}
-              onRefresh={() => void notesQuery.refetch()}
-              tintColor={palette.textMuted}
-            />
-          }
+          refreshControl={<RefreshControl {...pullToRefresh} tintColor={palette.textMuted} />}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
         />

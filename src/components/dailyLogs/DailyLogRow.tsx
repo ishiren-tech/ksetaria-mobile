@@ -1,6 +1,7 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
+import { Pressable } from '@/components/Pressable';
 import { CATEGORY_ICON } from '@/components/dailyLogs/categoryIcons';
 import { Icon, Text } from '@/components/ui';
 import { PriorityLabel, StatusLabel } from '@/lib/dailyLogs';
@@ -21,9 +22,9 @@ const PRIORITY_COLOR: Record<'dark' | 'light', Record<number, string>> = {
 };
 
 /**
- * While a log is dragged to another date (Daily Logs), as on the web: the
- * log itself fades where it was, the logs of the date under the finger light
- * up, and the lifted copy is raised and lighter.
+ * While a log is dragged (Daily Logs): the log itself is hidden, as the others
+ * slide over its place, the logs of another date under the finger light up,
+ * and the lifted copy is raised and lighter.
  */
 export type DailyLogRowAppearance = 'dragging' | 'target' | 'ghost';
 
@@ -108,7 +109,7 @@ const makeStyles = (palette: Palette) => {
       backgroundColor: light ? 'rgba(226, 232, 240, 0.85)' : 'rgba(32, 33, 41, 0.82)',
     },
     // The web's drag states (themes/noir/dailyLog-table.css).
-    dragging: { opacity: 0.35 },
+    dragging: { opacity: 0 },
     target: {
       backgroundColor: 'rgba(44, 46, 56, 0.86)',
       borderColor: light ? 'rgba(15, 23, 42, 0.187)' : 'rgba(255, 255, 255, 0.22)',

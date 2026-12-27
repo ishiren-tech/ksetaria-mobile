@@ -1,8 +1,9 @@
 import { BlurView } from 'expo-blur';
 import { useMemo, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 
+import { Pressable } from '@/components/Pressable';
 import { AppPage } from '@/components/app/AppPage';
 import { HeaderAddButton, SelectField, type SelectOption } from '@/components/app/HeaderControls';
 import { HolidayCard, type HolidayCardMode } from '@/components/calendar/HolidayCard';

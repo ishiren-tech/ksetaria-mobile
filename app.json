@@ -10,6 +10,7 @@
     "backgroundColor": "#07080f",
     "ios": {
       "bundleIdentifier": "com.ksetaria.app",
+      "buildNumber": "31",
       "supportsTablet": true,
       "infoPlist": {
         "NSAlarmKitUsageDescription": "Ksetaria rings your reminders as alarms, even when the app is closed.",
@@ -50,6 +51,59 @@
           "microphonePermission": false,
           "recordAudioAndroid": false,
           "enableBackgroundPlayback": false
+        }
+      ],
+      "expo-status-bar",
+      "./plugins/withOptimizedWidgets",
+      "./plugins/withWidgetFonts",
+      [
+        "expo-widgets",
+        {
+          "groupIdentifier": "group.com.ksetaria.app",
+          "widgets": [
+            {
+              "name": "TodayTasks",
+              "displayName": "Today's Tasks",
+              "description": "Today's tasks and how many are done, with your familiar.",
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium",
+                  "accessoryCircular",
+                  "accessoryRectangular"
+                ]
+              }
+            },
+            {
+              "name": "TodayReminders",
+              "displayName": "Today's Reminders",
+              "description": "What's due today and what's next, with your familiar.",
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium",
+                  "accessoryCircular",
+                  "accessoryRectangular"
+                ]
+              }
+            },
+            {
+              "name": "TodayOverview",
+              "displayName": "Today",
+              "description": "Your familiar with today's tasks and reminders.",
+              "ios": {
+                "supportedFamilies": ["systemMedium"]
+              }
+            },
+            {
+              "name": "Qurinoa",
+              "displayName": "Qurinoa",
+              "description": "Your familiar, floating on your Lock Screen.",
+              "ios": {
+                "supportedFamilies": ["accessoryCircular", "accessoryRectangular"]
+              }
+            }
+          ]
         }
       ]
     ],

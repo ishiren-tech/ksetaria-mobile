@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
+import { Modal, Platform, StyleSheet, useWindowDimensions } from 'react-native';
 import Animated, { css, cubicBezier, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, Path, RadialGradient, Stop } from 'react-native-svg';
 
+import { Pressable } from '@/components/Pressable';
 import { KsetralRiftScene } from '@/components/home/KsetralRiftScene';
 import { Icon } from '@/components/ui';
 import { QURINOA_EXPRESSION } from '@/lib/familiars/qurinoa';

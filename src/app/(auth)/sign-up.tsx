@@ -1,8 +1,10 @@
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, SlideInLeft, SlideInRight } from 'react-native-reanimated';
 
+import { Pressable } from '@/components/Pressable';
+import { useContinueWithGoogle } from '@/auth/useContinueWithGoogle';
 import {
   ActionRow,
   AuthInput,
@@ -17,8 +19,10 @@ import {
   PrimaryButton,
   Prompt,
   SecondaryButton,
+  Wordmark,
 } from '@/components/auth/AuthUi';
 import { night } from '@/components/auth/authTheme';
+import { useLeavePage } from '@/components/auth/pageFade';
 import { Icon, type TextFieldRef } from '@/components/ui';
 import { ApiError } from '@/lib/api';
 import {
@@ -52,26 +56,31 @@ export default function SignUpScreen() {
   // The Firebase user sign-up creates only lives as long as this screen.
   useEffect(() => () => void endSignUpSession(), []);
 
+  const { leaving, leave } = useLeavePage();
   function goToSignIn() {
-    if (router.canGoBack()) router.back();
-    else router.replace('/sign-in');
+    leave(() => {
+      if (router.canGoBack()) router.back();
+      else router.replace('/sign-in');
+    });
   }
 
   return (
-    <AuthScreen>
+    <AuthScreen leaving={leaving}>
       <>
         {stage === 'created' ? (
           <AccountCreated onSignIn={goToSignIn} />
         ) : (
           <>
-            <CardTitle>Create your Ksetaria account</CardTitle>
-            <CardSubtitle>Stay on top of your day—tasks and reminders in one place.</CardSubtitle>
+            <View style={styles.wordmark}>
+              <Wordmark />
+            </View>
             {stage === 'form' ? (
               <SignUpForm
                 values={values}
                 onChange={setValues}
                 onSent={(result) => setStage(result.accountCreated ? 'created' : 'check-email')}
                 onSignIn={goToSignIn}
+                leave={leave}
               />
             ) : (
               <CheckEmail
@@ -96,21 +105,32 @@ function SignUpForm({
   onChange,
   onSent,
   onSignIn,
+  leave,
 }: {
   values: SignUpValues;
   onChange: (values: SignUpValues) => void;
   onSent: (result: { accountCreated: boolean }) => void;
   onSignIn: () => void;
+  /** Fades the page out, then moves on (useLeavePage). */
+  leave: (go: () => void) => void;
 }) {
+  // The first question comes in with the page; the ones after it slide in.
   // Coming back from "check your email" lands on the last question.
   const [index, setIndex] = useState(() =>
     values.confirmPassword ? SIGN_UP_FIELDS.length - 1 : 0
   );
-  const [direction, setDirection] = useState<'forward' | 'backward'>('forward');
+  const [direction, setDirection] = useState<'forward' | 'backward' | null>(
+    values.confirmPassword ? 'forward' : null
+  );
   const [fieldError, setFieldError] = useState('');
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState<'' | 'checking' | 'sending'>('');
   const inputRef = useRef<TextFieldRef>(null);
+  const showGoogleError = useCallback(
+    (message: string) => Alert.alert('Google sign-up', message),
+    []
+  );
+  const { continueWithGoogle, googleBusy } = useContinueWithGoogle(showGoogleError, leave);
 
   const field = SIGN_UP_FIELDS[index];
   const isFirst = index === 0;
@@ -174,7 +194,9 @@ function SignUpForm({
     else move(index - 1);
   }
 
-  const entering = (direction === 'forward' ? SlideInRight : SlideInLeft).duration(280);
+  const entering = direction
+    ? (direction === 'forward' ? SlideInRight : SlideInLeft).duration(280)
+    : undefined;
 
   return (
     <>
@@ -219,12 +241,7 @@ function SignUpForm({
       </Animated.View>
 
       <ActionRow>
-        <SecondaryButton
-          label="Back"
-          onPress={handleBack}
-          disabled={Boolean(busy)}
-          style={styles.half}
-        />
+        <SecondaryButton label="Back" onPress={handleBack} disabled={Boolean(busy)} />
         <PrimaryButton
           label={
             busy === 'checking'
@@ -237,7 +254,6 @@ function SignUpForm({
           }
           onPress={handleContinue}
           disabled={Boolean(busy)}
-          style={styles.half}
         />
       </ActionRow>
 
@@ -245,17 +261,13 @@ function SignUpForm({
           has chosen email sign-up. */}
       {isFirst ? (
         <GoogleButton
-          disabled={Boolean(busy)}
-          onPress={() =>
-            Alert.alert(
-              'Google sign-up is coming soon',
-              'For now, create your account with a username, email and password.'
-            )
-          }
+          label={googleBusy ? 'Signing in with Google..' : undefined}
+          disabled={Boolean(busy) || googleBusy}
+          onPress={() => void continueWithGoogle()}
         />
       ) : null}
 
-      <FooterPrompt text="Already have an account?" linkLabel="Sign In Here!" onPress={onSignIn} />
+      <FooterPrompt text="Already have an account?" linkLabel="Sign In" onPress={onSignIn} />
     </>
   );
 }
@@ -336,23 +348,17 @@ function CheckEmail({
       </BodyText>
 
       <ActionRow>
-        <SecondaryButton
-          label="Back to sign up"
-          onPress={onBack}
-          disabled={resending}
-          style={styles.half}
-        />
+        <SecondaryButton label="Back to sign up" onPress={onBack} disabled={resending} />
         <PrimaryButton
           label={
             resending ? 'Sending...' : cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend email'
           }
           onPress={handleResend}
           disabled={resending || cooldown > 0}
-          style={styles.half}
         />
       </ActionRow>
 
-      <FooterPrompt text="Already have an account?" linkLabel="Sign In Here!" onPress={onSignIn} />
+      <FooterPrompt text="Already have an account?" linkLabel="Sign In" onPress={onSignIn} />
     </Animated.View>
   );
 }
@@ -376,8 +382,9 @@ function AccountCreated({ onSignIn }: { onSignIn: () => void }) {
 }
 
 const styles = StyleSheet.create({
+  // As on sign-in.
+  wordmark: { marginBottom: 12 },
   question: { gap: 12 },
-  half: { flex: 1 },
   checkEmail: { gap: 15 },
   sentTo: { gap: 6 },
   addressRow: {

@@ -1,14 +1,8 @@
+import { Pressable } from '@/components/Pressable';
+import { tapHaptic } from '@/lib/haptics';
 import { FolderTabs, folderLine } from '@/components/app/FolderTabs';
 import { useEffect, useState, type ReactNode } from 'react';
-import {
-  Alert,
-  Linking,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text as RNText,
-  View,
-} from 'react-native';
+import { Alert, Linking, ScrollView, StyleSheet, Text as RNText, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { useSignedInUser } from '@/auth/AuthProvider';
@@ -818,7 +812,10 @@ function WithEmailLinks({ text }: { text: string }) {
             key={index}
             style={styles.link}
             accessibilityRole="link"
-            onPress={() => void Linking.openURL(`mailto:${part}`)}>
+            onPress={() => {
+              tapHaptic();
+              void Linking.openURL(`mailto:${part}`);
+            }}>
             {part}
           </RNText>
         ) : (

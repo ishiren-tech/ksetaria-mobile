@@ -34,8 +34,8 @@ import { SkyBackdrop } from './SkyBackdrop';
  */
 const FROST_INTENSITY = 30;
 const FROST_WASH = 'rgba(0, 0, 0, 0.45)';
-/** Matches the screens' fade in the (auth) layout, so frost and form move together. */
-export const AUTH_FADE_MS = 500;
+/** The frost coming down once Start has faded out, as the form fades in (pageFade). */
+const FROST_MS = 500;
 
 /** The ring's centre: the scene grows and dives from here. */
 const RING_ORIGIN = '50% 40%';
@@ -65,7 +65,7 @@ export function AuthBackdrop({ frosted }: { frosted: boolean }) {
 
   useEffect(() => {
     frost.value = withTiming(showFrost ? 1 : 0, {
-      duration: AUTH_FADE_MS,
+      duration: FROST_MS,
       easing: Easing.inOut(Easing.cubic),
     });
   }, [showFrost, frost]);

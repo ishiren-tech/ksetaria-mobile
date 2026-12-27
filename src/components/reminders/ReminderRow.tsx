@@ -1,6 +1,7 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
+import { Pressable } from '@/components/Pressable';
 import { CategoryTile } from '@/components/reminders/ReminderCard';
 import { Text } from '@/components/ui';
 import { listItemEntering } from '@/lib/listAnimation';

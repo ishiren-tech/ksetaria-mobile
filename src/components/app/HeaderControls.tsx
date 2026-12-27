@@ -2,7 +2,6 @@ import { BlurView } from 'expo-blur';
 import { useRef, useState, type ComponentRef } from 'react';
 import {
   Modal,
-  Pressable,
   ScrollView,
   StyleSheet,
   TextInput,
@@ -12,6 +11,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 
+import { Pressable } from '@/components/Pressable';
 import { Icon, Text } from '@/components/ui';
 import { INBOX_BADGE_MAX } from '@/lib/inbox';
 import { useTheme, useThemedStyles } from '@/lib/themeContext';
@@ -35,9 +35,12 @@ export type SelectOption<T extends string | number> = {
   label: string;
   /** A rule above this option, starting a group of its own. */
   dividerBefore?: boolean;
+  /** A dot of this colour before the label (a status). */
+  color?: string;
 };
 
-type Anchor = { x: number; y: number; width: number; height: number };
+/** Where on the screen the thing that opened a menu is. */
+export type Anchor = { x: number; y: number; width: number; height: number };
 
 /** The web's CustomSelect: a compact trigger and a menu that drops below it. */
 export function SelectField<T extends string | number>({
@@ -62,9 +65,7 @@ export function SelectField<T extends string | number>({
   const palette = useTheme();
   const styles = useThemedStyles(makeStyles);
   const triggerRef = useRef<ComponentRef<typeof View>>(null);
-  const menuScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const [anchor, setAnchor] = useState<Anchor | null>(null);
-  const { height: screenHeight, width: screenWidth } = useWindowDimensions();
   const selected = options.find((option) => option.value === value);
 
   function open() {
@@ -77,6 +78,62 @@ export function SelectField<T extends string | number>({
     setAnchor(null);
     if (next !== value) onChange(next);
   }
+
+  return (
+    <View style={style}>
+      <Pressable
+        ref={triggerRef}
+        onPress={open}
+        accessibilityRole="button"
+        accessibilityLabel={`${accessibilityLabel}: ${selected?.label ?? placeholder}`}
+        style={({ pressed }) => [
+          styles.trigger,
+          variant === 'card' && styles.triggerCard,
+          pressed && styles.triggerPressed,
+        ]}>
+        <Text
+          style={[
+            styles.triggerText,
+            variant === 'card' && styles.triggerTextCard,
+            !selected && styles.placeholder,
+          ]}
+          numberOfLines={1}>
+          {selected?.label ?? placeholder}
+        </Text>
+        <Icon ios="chevron.down" android="expand_more" size={11} color={palette.text} />
+      </Pressable>
+
+      <SelectMenu
+        anchor={anchor}
+        value={value}
+        options={options}
+        onChoose={choose}
+        onClose={() => setAnchor(null)}
+      />
+    </View>
+  );
+}
+
+/**
+ * The menu a select drops, under whatever opened it: a SelectField's trigger,
+ * or a row's swipe action. Closed while `anchor` is null.
+ */
+export function SelectMenu<T extends string | number>({
+  anchor,
+  value,
+  options,
+  onChoose,
+  onClose,
+}: {
+  anchor: Anchor | null;
+  value: T;
+  options: readonly SelectOption<T>[];
+  onChoose: (value: T) => void;
+  onClose: () => void;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  const menuScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const { height: screenHeight, width: screenWidth } = useWindowDimensions();
 
   // The menu is never narrower than a readable width, and stays on screen.
   // It drops below the trigger, or opens upward when there is more room
@@ -104,72 +161,45 @@ export function SelectField<T extends string | number>({
   );
 
   return (
-    <View style={style}>
-      <Pressable
-        ref={triggerRef}
-        onPress={open}
-        accessibilityRole="button"
-        accessibilityLabel={`${accessibilityLabel}: ${selected?.label ?? placeholder}`}
-        style={({ pressed }) => [
-          styles.trigger,
-          variant === 'card' && styles.triggerCard,
-          pressed && styles.triggerPressed,
-        ]}>
-        <Text
+    <Modal visible={anchor != null} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+      {anchor ? (
+        <View
           style={[
-            styles.triggerText,
-            variant === 'card' && styles.triggerTextCard,
-            !selected && styles.placeholder,
-          ]}
-          numberOfLines={1}>
-          {selected?.label ?? placeholder}
-        </Text>
-        <Icon ios="chevron.down" android="expand_more" size={11} color={palette.text} />
-      </Pressable>
-
-      <Modal
-        visible={anchor != null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setAnchor(null)}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={() => setAnchor(null)} />
-        {anchor ? (
-          <View
-            style={[
-              styles.menu,
-              { top: menuTop, left: menuLeft, width: menuWidth, maxHeight: menuMaxHeight },
-            ]}>
-            <ScrollView
-              ref={menuScrollRef}
-              contentContainerStyle={styles.menuContent}
-              // A ScrollView in a newly opened Modal ignores contentOffset on
-              // iOS, so the menu scrolls to the current choice once laid out.
-              onLayout={() =>
-                menuScrollRef.current?.scrollTo({ y: initialOffset, animated: false })
-              }
-              bounces={false}>
-              {options.map((option) => {
-                const isSelected = option.value === value;
-                return (
-                  <View key={String(option.value)} style={option.dividerBefore && styles.divided}>
-                    <Pressable
-                      onPress={() => choose(option.value)}
-                      accessibilityRole="menuitem"
-                      accessibilityState={{ selected: isSelected }}
-                      style={({ pressed }) => [
-                        styles.option,
-                        (isSelected || pressed) && styles.optionSelected,
-                      ]}>
-                      <Text style={styles.optionText}>{option.label}</Text>
-                    </Pressable>
-                  </View>
-                );
-              })}
-            </ScrollView>
-          </View>
-        ) : null}
-      </Modal>
-    </View>
+            styles.menu,
+            { top: menuTop, left: menuLeft, width: menuWidth, maxHeight: menuMaxHeight },
+          ]}>
+          <ScrollView
+            ref={menuScrollRef}
+            contentContainerStyle={styles.menuContent}
+            // A ScrollView in a newly opened Modal ignores contentOffset on
+            // iOS, so the menu scrolls to the current choice once laid out.
+            onLayout={() => menuScrollRef.current?.scrollTo({ y: initialOffset, animated: false })}
+            bounces={false}>
+            {options.map((option) => {
+              const isSelected = option.value === value;
+              return (
+                <View key={String(option.value)} style={option.dividerBefore && styles.divided}>
+                  <Pressable
+                    onPress={() => onChoose(option.value)}
+                    accessibilityRole="menuitem"
+                    accessibilityState={{ selected: isSelected }}
+                    style={({ pressed }) => [
+                      styles.option,
+                      (isSelected || pressed) && styles.optionSelected,
+                    ]}>
+                    {option.color ? (
+                      <View style={[styles.optionDot, { backgroundColor: option.color }]} />
+                    ) : null}
+                    <Text style={styles.optionText}>{option.label}</Text>
+                  </Pressable>
+                </View>
+              );
+            })}
+          </ScrollView>
+        </View>
+      ) : null}
+    </Modal>
   );
 }
 
@@ -186,23 +216,28 @@ export function SearchField({
 }) {
   const palette = useTheme();
   const styles = useThemedStyles(makeStyles);
+  const placeholderColor = palette.name === 'light' ? 'rgba(71, 85, 105, 0.78)' : palette.textMuted;
   return (
-    <TextInput
-      value={value}
-      onChangeText={onChangeText}
-      placeholder="Search..."
-      placeholderTextColor={
-        palette.name === 'light' ? 'rgba(71, 85, 105, 0.78)' : palette.textMuted
-      }
-      selectionColor={palette.accent}
-      keyboardAppearance={palette.name}
-      autoCapitalize="none"
-      autoCorrect={false}
-      returnKeyType="search"
-      clearButtonMode="while-editing"
-      accessibilityLabel={label}
-      style={styles.search}
-    />
+    <View style={styles.searchBox}>
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder="Search..."
+        placeholderTextColor={placeholderColor}
+        selectionColor={palette.accent}
+        keyboardAppearance={palette.name}
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="search"
+        clearButtonMode="while-editing"
+        accessibilityLabel={label}
+        style={styles.search}
+      />
+      {/* Over the field, so a tap on it is a tap on the field. */}
+      <View style={styles.searchIcon} pointerEvents="none">
+        <Icon ios="magnifyingglass" android="search" size={16} color={placeholderColor} />
+      </View>
+    </View>
   );
 }
 
@@ -333,17 +368,21 @@ const makeStyles = (colors: Palette) => {
     },
     option: {
       height: OPTION_HEIGHT,
-      justifyContent: 'center',
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
       borderRadius: 8,
       paddingHorizontal: 12,
     },
+    optionDot: { width: 9, height: 9, borderRadius: 5 },
     optionSelected: { backgroundColor: SELECT_SURFACE_SELECTED },
     optionText: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 18, color: colors.text },
+    searchBox: { flex: 1, minWidth: 0 },
+    searchIcon: { position: 'absolute', left: 10, top: 0, bottom: 0, justifyContent: 'center' },
     search: {
-      flex: 1,
-      minWidth: 0,
       minHeight: 39,
-      paddingHorizontal: 10,
+      paddingLeft: 33,
+      paddingRight: 10,
       borderRadius: 8,
       borderWidth: 1,
       borderColor: SELECT_BORDER,
