@@ -85,17 +85,10 @@ export function pickGreeting(dialogs: Dialogs | undefined, now: Date, nickname: 
   return text ? { text, expression: period.expression ?? 'normal' } : null;
 }
 
-/** Every line it may say when tapped, and the face it says them with. */
-export function tapLines(dialogs: Dialogs | undefined) {
-  return {
-    lines: dialogs?.tapped?.lines ?? [],
-    expression: dialogs?.tapped?.expression ?? ('normal' as FamiliarExpression),
-  };
-}
-
 /** What it says when tapped, with the face it says it with. */
 export function pickTapLine(dialogs: Dialogs | undefined) {
-  const { lines, expression } = tapLines(dialogs);
+  const lines = dialogs?.tapped?.lines ?? [];
+  const expression = dialogs?.tapped?.expression ?? ('normal' as FamiliarExpression);
   return lines.length ? { text: pickRandom(lines), expression } : null;
 }
 

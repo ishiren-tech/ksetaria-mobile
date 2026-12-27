@@ -350,7 +350,7 @@ function FamiliarConsentSection() {
   const { user } = useSignedInUser();
   const consent = useFamiliarConsent();
   const [error, setError] = useState('');
-  // Below Pro there is no chat or voice to allow, only an earlier yes to withdraw.
+  // Below Pro there is no chat to allow, only an earlier yes to withdraw.
   if (!hasFamiliarAccess(user.subscription) && !consent.isGiven) return null;
   return (
     <Section title="Familiar & AI">
@@ -367,9 +367,7 @@ function FamiliarConsentSection() {
         }}
         disabled={!consent.isKnown || consent.isSaving}
       />
-      <Text style={styles.hint}>
-        {FAMILIAR_CONSENT_BODY} Without it, your Familiar can’t chat or speak aloud.
-      </Text>
+      <Text style={styles.hint}>{FAMILIAR_CONSENT_BODY} Without it, your Familiar can’t chat.</Text>
       {error ? (
         <Text style={styles.error} accessibilityRole="alert">
           {error}

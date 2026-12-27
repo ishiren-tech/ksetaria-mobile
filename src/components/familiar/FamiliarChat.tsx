@@ -345,23 +345,8 @@ function ChatScreen({
               <EnergyBar energy={energy} low={isLowBalance || energy === 0} />
             </Animated.View>
           ) : null}
-          {/* The voice switch and X to close, floating over the top right of her stage. */}
+          {/* X to close, floating over the top right of her stage. */}
           <Animated.View style={[styles.header, withChrome]} pointerEvents="box-none">
-            <Pressable
-              onPress={() => chat.setVoiceOn(!chat.isVoiceOn)}
-              hitSlop={8}
-              accessibilityRole="switch"
-              accessibilityLabel="Familiar voice"
-              accessibilityState={{ checked: chat.isVoiceOn }}
-              style={({ pressed }) => [styles.headerButton, pressed && styles.headerButtonPressed]}>
-              <Icon
-                ios={chat.isVoiceOn ? 'speaker.wave.2.fill' : 'speaker.slash.fill'}
-                android={chat.isVoiceOn ? 'volume_up' : 'volume_off'}
-                // The speaker glyph draws smaller than the X at one size: this matches them.
-                size={25}
-                color={light ? '#334155' : '#e2e8f0'}
-              />
-            </Pressable>
             <Pressable
               onPress={() => void close()}
               hitSlop={8}

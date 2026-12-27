@@ -8,7 +8,7 @@ import { Subscription } from '@/lib/types';
 
 /**
  * The face a familiar makes as it says a line (served with its dialogs): it is
- * animated with this face, and the line is read aloud in the matching tone.
+ * animated with this face.
  */
 export type FamiliarExpression = 'normal' | 'smile' | 'surprised' | 'hurt';
 
@@ -25,8 +25,6 @@ export type ActiveFamiliar = {
   rarityLabel?: string;
   hasIntroduced?: boolean;
   dialogs?: FamiliarDialogs;
-  /** Changes whenever its voice does: the audio kept for it is filed under this. */
-  voiceKey?: string;
 };
 
 export type FamiliarChatTurn = { role: 'user' | 'assistant'; content: string };
