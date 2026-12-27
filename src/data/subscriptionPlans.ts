@@ -65,8 +65,8 @@ export const SUBSCRIPTION_FEATURES: readonly SubscriptionFeature[] = [
   {
     id: 'reminders',
     icon: 'bell',
-    free: '{3} Active Reminders in each category',
-    pro: '{Unlimited} Active Reminders',
+    free: '{5} Reminders',
+    pro: '{Unlimited} Reminders',
   },
   { id: 'notes', icon: 'note', free: '{10} Notes', pro: '{Unlimited} Notes' },
   {
