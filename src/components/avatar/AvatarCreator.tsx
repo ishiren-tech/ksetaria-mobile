@@ -330,6 +330,7 @@ function CreatorCard({
                         avatar={avatar}
                         size={{ width: 114, height: 114 }}
                         framing="portrait"
+                        dressed
                         loader
                       />
                     </View>

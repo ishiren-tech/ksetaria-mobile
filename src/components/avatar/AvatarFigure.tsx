@@ -41,6 +41,8 @@ import {
  * and cut back to the sprite's own shape. The web does it with SVG filters;
  * here a Skia shader does the same sums per pixel.
  *
+ * When `dressed`, it wears its outfit; the creator's choices are shown without.
+ *
  * When `animated`, the figure breathes and its eyes blink, as on the web. A
  * look is shown whole: a spinner (with `loader`) until every sprite it uses is
  * in.
@@ -180,6 +182,7 @@ export function AvatarFigure({
   avatar,
   size,
   framing = 'full',
+  dressed = false,
   animated = false,
   backdrop = false,
   loader = false,
@@ -191,6 +194,7 @@ export function AvatarFigure({
   /** Width and height in points; the framing is fitted inside, centred. */
   size: { width: number; height: number };
   framing?: string;
+  dressed?: boolean;
   animated?: boolean;
   backdrop?: boolean;
   loader?: boolean;
@@ -198,7 +202,10 @@ export function AvatarFigure({
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
 }) {
-  const look = useMemo(() => normalizeAvatar(CATALOG, avatar), [avatar]);
+  const look = useMemo(() => {
+    const whole = normalizeAvatar(CATALOG, avatar);
+    return dressed ? whole : { ...whole, parts: { ...whole.parts, outfit: null } };
+  }, [avatar, dressed]);
   const sprites = useMemo(() => avatarSprites(CATALOG, look), [look]);
   const loaded = useSpritesLoaded(sprites);
   const reduceMotion = useReducedMotion();

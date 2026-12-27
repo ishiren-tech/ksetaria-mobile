@@ -43,6 +43,7 @@ export function ProfilePicture({
             avatar={profile.avatar}
             size={{ width: size, height: size }}
             framing="portrait"
+            dressed
             animated={animated}
             backdrop
             accessibilityLabel={accessibilityLabel}

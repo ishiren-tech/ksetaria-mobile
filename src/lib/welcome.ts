@@ -14,7 +14,7 @@ export const WELCOME_TITLE = 'MESSAGE FROM ADMIN';
 export const WELCOME_INTRO = [
   'Welcome to Ksetaria, a mysterious world where your everyday goals in real life become quests, your progress earns experience, and every small victory brings you one step closer to success, to you... and the other you as well.',
   'I’m the Administrator here at Ksetaria. I welcome new adventurers and help them get registered before they begin their journey.',
-  'Hmm... I wonder how your other self looks like in Ksetaria.',
+  'Hmm... I wonder how your avatar looks like in Ksetaria.',
 ] as const;
 
 /** After the avatar is saved: the last line asks for their name. */
