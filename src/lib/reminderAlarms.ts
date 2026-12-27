@@ -21,6 +21,9 @@ import { ReminderChannel, ReminderStatus, type Reminder, type ReminderPayload } 
  * the reminder Sent; Snooze moves its Remind at on by 10 minutes. An alarm closed
  * on the lock screen is noticed here (its alarm is gone after its time) and the
  * reminder is marked Sent then.
+ *
+ * Before iOS 26 there are no system alarms: the reminder comes as an ordinary
+ * notification, and Close and Snooze are on the alarm screen once it is opened.
  */
 
 export const REMINDER_ALARM_SNOOZE_MINUTES = 10;
@@ -94,10 +97,19 @@ export function clearAlarms() {
   ReminderAlarms.clearFocus();
 }
 
+/** What the reminder form says where In-App reminders can't ring as alarms; null where they can. */
+export function reminderDeliveryNote() {
+  if (ReminderAlarms.delivery() !== 'notification') return null;
+  if (ReminderAlarms.authorizationState() === 'denied') {
+    return 'Notifications are off for Ksetaria, so In-App reminders only show while the app is open. Turn them on in the Settings app.';
+  }
+  return 'On this version of iOS, In-App reminders arrive as notifications. Ringing alarms need iOS 26 or later.';
+}
+
 export function useReminderAlarms() {
   const { user } = useSignedInUser();
   const queryClient = useQueryClient();
-  const supported = ReminderAlarms.isSupported();
+  const supported = ReminderAlarms.delivery() !== 'none';
 
   const [now, setNow] = useState(() => Date.now());
   const monthKey = new Date(now).toISOString().slice(0, 7);
@@ -175,6 +187,11 @@ export function useReminderAlarms() {
         const live = new Set<string>();
         for (const record of alarms) {
           const reminder = reminders.find((item) => item.id === record.reminderId);
+          if (record.state === 'gone' && record.notification) {
+            // It has been shown, not closed: the alarm screen takes over.
+            ReminderAlarms.stop(record.id);
+            continue;
+          }
           if (record.state === 'gone') {
             ReminderAlarms.forget(record.id);
             // Gone after its time: closed on the lock screen.

@@ -15,7 +15,8 @@ import {
 } from '@/components/app/GlassCard';
 import { SelectField } from '@/components/app/HeaderControls';
 import { DateField } from '@/components/DateField';
-import { Icon } from '@/components/ui';
+import { Icon, Text } from '@/components/ui';
+import { reminderDeliveryNote } from '@/lib/reminderAlarms';
 import {
   REMINDER_CATEGORY_ICON,
   REMINDER_CATEGORY_OPTIONS,
@@ -34,10 +35,10 @@ import {
   validateReminderForm,
   type ReminderFormValues,
 } from '@/lib/reminders';
-import type { Reminder } from '@/lib/types';
+import { ReminderChannel, type Reminder } from '@/lib/types';
 import { useThemedStyles } from '@/lib/themeContext';
 import { usePlanningDates } from '@/lib/planningLimit';
-import type { Palette } from '@/theme';
+import { fonts, type Palette } from '@/theme';
 
 /*
  * ksetaria-web's ReminderCard: "Reminder Details" (a tapped row, with Edit
@@ -186,6 +187,7 @@ function FormCard({ mode, reminder, onClose, onSubmit, onDelete }: CardProps) {
     }
   }
 
+  const deliveryNote = reminderDeliveryNote();
   const remindHour = values.remindAt.getHours() % 12 || 12;
   const remindPeriod = values.remindAt.getHours() >= 12 ? 'PM' : 'AM';
 
@@ -290,6 +292,10 @@ function FormCard({ mode, reminder, onClose, onSubmit, onDelete }: CardProps) {
         </FormField>
       </CardRow>
 
+      {deliveryNote && values.channel === ReminderChannel.InApp ? (
+        <Text style={styles.note}>{deliveryNote}</Text>
+      ) : null}
+
       <FormField label="Remarks" grow>
         <CardTextInput
           value={values.notes}
@@ -320,6 +326,12 @@ const makeStyles = (palette: Palette) => {
       borderRadius: 10,
       borderWidth: 1,
       borderColor: light ? 'rgba(15, 23, 42, 0.102)' : 'rgba(255, 255, 255, 0.12)',
+    },
+    note: {
+      fontFamily: fonts.regular,
+      fontSize: 13,
+      lineHeight: 18,
+      color: light ? '#64748b' : '#94a3b8',
     },
     remindAt: { gap: 8 },
     remindAtTime: { flexDirection: 'row', gap: 8 },

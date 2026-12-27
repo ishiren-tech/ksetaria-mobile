@@ -2,6 +2,7 @@ import AppIntents
 import ExpoModulesCore
 import Foundation
 import SwiftUI
+import UserNotifications
 
 #if canImport(AlarmKit)
 import AlarmKit
@@ -20,6 +21,10 @@ import AlarmKit
  * The system keeps only the alarm, so the module keeps a small record of which
  * reminder each alarm belongs to. `list` returns those records with the
  * alarm's current state; one whose alarm is gone after its time was closed.
+ *
+ * Before iOS 26 a reminder is an ordinary notification at its time instead
+ * (its record says so): no Close or Snooze, tapping it opens the app, and
+ * "gone" only means it has been shown. Focus circles have no such stand-in.
  */
 
 /** A Focus circle's end: just a title and a time (see scheduleFocus). */
@@ -50,23 +55,32 @@ public class KsetariaAlarmsModule: Module {
   private static let storeKey = "ksetaria.reminderAlarms"
   private var updatesTask: Task<Void, Never>?
 
+  private static var hasAlarms: Bool {
+    #if canImport(AlarmKit)
+    if #available(iOS 26.0, *) { return true }
+    #endif
+    return false
+  }
+
   public func definition() -> ModuleDefinition {
     Name("KsetariaAlarms")
 
     Events("onAlarmsChange")
 
     Function("isSupported") { () -> Bool in
-      #if canImport(AlarmKit)
-      if #available(iOS 26.0, *) { return true }
-      #endif
-      return false
+      return Self.hasAlarms
+    }
+
+    /** How reminders reach the user with the app closed: "alarm" or "notification". */
+    Function("delivery") { () -> String in
+      return Self.hasAlarms ? "alarm" : "notification"
     }
 
     Function("authorizationState") { () -> String in
       #if canImport(AlarmKit)
       if #available(iOS 26.0, *) { return Self.describe(AlarmManager.shared.authorizationState) }
       #endif
-      return "unsupported"
+      return Self.notificationAuthorization()
     }
 
     AsyncFunction("requestAuthorization") { () async throws -> String in
@@ -75,7 +89,8 @@ public class KsetariaAlarmsModule: Module {
         return Self.describe(try await AlarmManager.shared.requestAuthorization())
       }
       #endif
-      return "unsupported"
+      _ = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+      return Self.notificationAuthorization()
     }
 
     /** Schedules one alarm and returns its id. */
@@ -105,7 +120,7 @@ public class KsetariaAlarmsModule: Module {
         return id.uuidString
       }
       #endif
-      throw Exception(name: "AlarmsUnsupported", description: "Alarms need iOS 26 or later")
+      return try await Self.scheduleNotification(options)
     }
 
     /**
@@ -293,6 +308,80 @@ public class KsetariaAlarmsModule: Module {
   }
   #endif
 
+  // --- Notifications (before iOS 26) --------------------------------------------
+
+  private static func scheduleNotification(_ options: ScheduleOptions) async throws -> String {
+    guard notificationAuthorization() == "authorized" else {
+      throw Exception(
+        name: "AlarmsNotAuthorized", description: "Notifications are not allowed for Ksetaria")
+    }
+    let id = UUID().uuidString
+    let content = UNMutableNotificationContent()
+    content.title = options.title
+    content.body = "Reminder"
+    content.sound = .default
+    // The moment itself, wherever the phone is by then.
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC") ?? .current
+    var time = calendar.dateComponents(
+      [.year, .month, .day, .hour, .minute, .second],
+      from: Date(timeIntervalSince1970: options.fireDate / 1000)
+    )
+    time.calendar = calendar
+    time.timeZone = calendar.timeZone
+    try await UNUserNotificationCenter.current().add(
+      UNNotificationRequest(
+        identifier: id,
+        content: content,
+        trigger: UNCalendarNotificationTrigger(dateMatching: time, repeats: false)
+      )
+    )
+    var records = readRecords()
+    records[id] = [
+      "reminderId": options.reminderId,
+      "remindAt": options.remindAt,
+      "title": options.title,
+      "fireDate": options.fireDate,
+      "snoozeMinutes": options.snoozeMinutes,
+      "notification": true,
+    ]
+    writeRecords(records)
+    return id
+  }
+
+  /** Notifications answer on a queue of their own; the app asks and waits a moment for it. */
+  private static func waitFor<T>(_ fallback: T, _ ask: (@escaping (T) -> Void) -> Void) -> T {
+    let done = DispatchSemaphore(value: 0)
+    let lock = NSLock()
+    var answer = fallback
+    ask { value in
+      lock.withLock { answer = value }
+      done.signal()
+    }
+    _ = done.wait(timeout: .now() + 1)
+    return lock.withLock { answer }
+  }
+
+  private static func notificationAuthorization() -> String {
+    waitFor("notDetermined") { answer in
+      UNUserNotificationCenter.current().getNotificationSettings { settings in
+        switch settings.authorizationStatus {
+        case .notDetermined: answer("notDetermined")
+        case .denied: answer("denied")
+        default: answer("authorized")
+        }
+      }
+    }
+  }
+
+  private static func pendingNotifications() -> [String] {
+    waitFor([]) { answer in
+      UNUserNotificationCenter.current().getPendingNotificationRequests { requests in
+        answer(requests.map(\.identifier))
+      }
+    }
+  }
+
   // --- Records ---------------------------------------------------------------
 
   static func readRecords() -> [String: [String: Any]] {
@@ -304,6 +393,11 @@ public class KsetariaAlarmsModule: Module {
   }
 
   static func forget(_ id: String) {
+    // Any notification for it goes too, waiting or shown: also one set before
+    // an update to iOS 26, which would come on top of the new alarm.
+    let center = UNUserNotificationCenter.current()
+    center.removePendingNotificationRequests(withIdentifiers: [id])
+    center.removeDeliveredNotifications(withIdentifiers: [id])
     var records = readRecords()
     records.removeValue(forKey: id)
     writeRecords(records)
@@ -331,7 +425,13 @@ public class KsetariaAlarmsModule: Module {
       }
     }
     #endif
-    return readRecords().map { id, record in
+    let records = readRecords()
+    // Once the phone has alarms, a notification from before counts as gone, so
+    // the app takes it away and sets an alarm in its place.
+    if !hasAlarms, !records.isEmpty {
+      for id in pendingNotifications() { states[id] = "scheduled" }
+    }
+    return records.map { id, record in
       var entry = record
       entry["id"] = id
       entry["state"] = states[id] ?? "gone"
