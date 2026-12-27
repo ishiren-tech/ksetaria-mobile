@@ -21,6 +21,7 @@ import {
   ApiError,
   completeGoogleSignup,
   createAuthSession,
+  deleteAccount as requestAccountDeletion,
   resolveLoginEmail,
   SERVER_CONNECTION_ERROR,
 } from '@/lib/api';
@@ -59,6 +60,8 @@ type AuthContextValue = {
   /** Backs out of the username step, signing Firebase and Google out again. */
   cancelGoogleSignUp: () => Promise<void>;
   signOut: () => Promise<void>;
+  /** Deletes the signed-in account for good, then signs out. Throws if it could not. */
+  deleteAccount: () => Promise<void>;
   /** Replace the cached profile, e.g. after the profile query refetches. */
   setProfile: (profile: Profile) => void;
   /** Replace the cached tier, e.g. after the Adventurer Pass reads the billing summary. */
@@ -243,6 +246,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState({ status: 'signed-out' });
   }, [queryClient]);
 
+  const deleteAccount = useCallback(async () => {
+    const userId = auth.currentUser?.uid;
+    if (!userId) throw new Error('Your sign-in has ended. Please sign in again.');
+    await requestAccountDeletion(userId);
+    await signOut();
+  }, [signOut]);
+
   const setProfile = useCallback((profile: Profile) => {
     setState((current) => (current.status === 'signed-in' ? { ...current, profile } : current));
   }, []);
@@ -265,6 +275,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       completeGoogleSignUp,
       cancelGoogleSignUp,
       signOut,
+      deleteAccount,
       setProfile,
       setSubscription,
     }),
@@ -277,6 +288,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       completeGoogleSignUp,
       cancelGoogleSignUp,
       signOut,
+      deleteAccount,
       setProfile,
       setSubscription,
     ]

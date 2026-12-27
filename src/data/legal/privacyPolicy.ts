@@ -61,7 +61,7 @@ export const PRIVACY_POLICY: LegalDocument = Object.freeze({
       heading: '7. Your Rights',
       body: [
         'Depending on applicable law, you may request access to, correction of, or deletion of your personal information.',
-        'Deleting your Ksetaria account is separate from cancelling a paid subscription.',
+        'You can delete your account in the Ksetaria app, under Settings, Account. This permanently deletes your saved information and cancels any paid subscription. Our payment provider keeps records of past payments.',
       ],
     },
     {

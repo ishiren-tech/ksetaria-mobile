@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import Animated, {
   Easing,
@@ -60,6 +60,20 @@ export function FolderTabs<T extends string>({
     width.set(withTiming(active.width, SLIDE));
   }, [active, reduceMotion, x, width]);
 
+  // Wider than the screen, the row brings the open tab to its middle, so the
+  // tabs either side of it show too.
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const [viewport, setViewport] = useState(0);
+  const [content, setContent] = useState(0);
+  useEffect(() => {
+    if (!active || !viewport || content <= viewport) return;
+    const middle = active.x + active.width / 2 - viewport / 2;
+    scroller.current?.scrollTo({
+      x: Math.min(Math.max(middle, 0), content - viewport),
+      animated: !reduceMotion,
+    });
+  }, [active, viewport, content, reduceMotion]);
+
   const outline = useAnimatedStyle(() => ({ left: x.get(), width: width.get() }));
   const lineBefore = useAnimatedStyle(() => ({ width: x.get() }));
   const lineAfter = useAnimatedStyle(() => ({ left: x.get() + width.get() }));
@@ -105,7 +119,10 @@ export function FolderTabs<T extends string>({
   if (!scrollable) return row;
   return (
     <ScrollView
+      ref={scroller}
       horizontal
+      onLayout={(event) => setViewport(event.nativeEvent.layout.width)}
+      onContentSizeChange={(size) => setContent(size)}
       showsHorizontalScrollIndicator={false}
       style={styles.scroll}
       contentContainerStyle={styles.scrollContent}>

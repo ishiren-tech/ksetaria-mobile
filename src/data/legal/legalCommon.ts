@@ -1,7 +1,7 @@
 // Copied from ksetaria-web/src/data/legal: values the three legal documents
 // share, so a date or an address changes in one place.
 export const LEGAL_PLACEHOLDERS = Object.freeze({
-  lastUpdated: '7 September 2026',
+  lastUpdated: '27 December 2026',
   supportEmail: 'support@ishirenapps.com',
 });
 

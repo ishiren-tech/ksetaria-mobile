@@ -1,11 +1,19 @@
 import { Pressable } from '@/components/Pressable';
 import { tapHaptic } from '@/lib/haptics';
 import { FolderTabs, folderLine } from '@/components/app/FolderTabs';
-import { useEffect, useState, type ReactNode } from 'react';
-import { Alert, Linking, ScrollView, StyleSheet, Text as RNText, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import {
+  Alert,
+  Keyboard,
+  Linking,
+  ScrollView,
+  StyleSheet,
+  Text as RNText,
+  View,
+} from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
-import { useSignedInUser } from '@/auth/AuthProvider';
+import { useAuth, useSignedInUser } from '@/auth/AuthProvider';
 import {
   FullPageModal,
   FullPageScreen,
@@ -47,7 +55,7 @@ import { useTheme, useThemedStyles } from '@/lib/themeContext';
  * the title over the grey banner, the sections as a row of tabs under it and
  * the chosen one filling the rest of the page. Appearance saves to the account the web reads too;
  * System picks whose public holidays are shown and links Telegram; Payment Methods lists the
- * Adventurer Pass cards;
+ * Adventurer Pass cards; Account says who is signed in and deletes the account;
  * About opens the legal documents in place.
  *
  * Browser notifications are the web's alone and aren't offered here, and a
@@ -66,6 +74,10 @@ const TABS = [
   {
     id: 'payment-methods',
     label: 'Payment Methods',
+  },
+  {
+    id: 'account',
+    label: 'Account',
   },
   {
     id: 'about',
@@ -92,6 +104,7 @@ function SettingsContent({ onClose }: { onClose: () => void }) {
   const [tabId, setTabId] = useState<Tab['id']>('appearance');
   const tab = TABS.find((entry) => entry.id === tabId) ?? TABS[0];
   const bottomPadding = usePageBottomPadding(16);
+  const pageRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
   return (
     <FullPageScreen
@@ -101,6 +114,7 @@ function SettingsContent({ onClose }: { onClose: () => void }) {
       }>
       {/* The title and tabs scroll away with the panel, as Profile's hero does. */}
       <ScrollView
+        ref={pageRef}
         style={styles.panelScroll}
         contentContainerStyle={bottomPadding}
         // A country in System's list takes the first tap even while the search has the keyboard up.
@@ -126,6 +140,8 @@ function SettingsContent({ onClose }: { onClose: () => void }) {
               <SystemPanel />
             ) : tab.id === 'payment-methods' ? (
               <PaymentMethodsPanel />
+            ) : tab.id === 'account' ? (
+              <AccountPanel scrollToEnd={() => pageRef.current?.scrollToEnd()} />
             ) : (
               <AboutPanel />
             )}
@@ -157,9 +173,18 @@ function CardButton({
   label: string;
   onPress: () => void;
   disabled?: boolean;
-  tone?: 'primary' | 'ghost';
+  tone?: 'primary' | 'ghost' | 'danger';
 }) {
   const styles = useThemedStyles(makeStyles);
+  const look = {
+    primary: {
+      rest: styles.buttonPrimary,
+      held: styles.buttonPrimaryPressed,
+      text: styles.buttonTextPrimary,
+    },
+    ghost: { rest: styles.buttonGhost, held: styles.buttonGhostPressed, text: undefined },
+    danger: { rest: styles.buttonDanger, held: styles.buttonDangerPressed, text: styles.errorText },
+  }[tone];
   return (
     <Pressable
       onPress={onPress}
@@ -167,11 +192,11 @@ function CardButton({
       accessibilityRole="button"
       style={({ pressed }) => [
         styles.button,
-        tone === 'ghost' ? styles.buttonGhost : styles.buttonPrimary,
-        pressed && (tone === 'ghost' ? styles.buttonGhostPressed : styles.buttonPrimaryPressed),
+        look.rest,
+        pressed && look.held,
         disabled && styles.buttonDisabled,
       ]}>
-      <Text style={[styles.buttonText, tone !== 'ghost' && styles.buttonTextPrimary]}>{label}</Text>
+      <Text style={[styles.buttonText, look.text]}>{label}</Text>
     </Pressable>
   );
 }
@@ -747,6 +772,126 @@ function PaymentMethodsPanel() {
   );
 }
 
+// --- Account ------------------------------------------------------------------------
+
+/** What has to be typed before the account can be deleted. */
+const DELETE_WORD = 'DELETE';
+
+function AccountPanel({ scrollToEnd }: { scrollToEnd: () => void }) {
+  const styles = useThemedStyles(makeStyles);
+  const { user } = useSignedInUser();
+  return (
+    <View style={styles.options}>
+      <View style={styles.accountRows}>
+        <View style={styles.boxRow}>
+          <Text style={styles.boxLabel}>Username</Text>
+          <Text style={[styles.value, styles.valueShrink]} numberOfLines={1}>
+            {user.userName}
+          </Text>
+        </View>
+        <View style={styles.boxRow}>
+          <Text style={styles.boxLabel}>Email</Text>
+          <Text style={[styles.value, styles.valueShrink]} numberOfLines={1}>
+            {user.email}
+          </Text>
+        </View>
+      </View>
+      <DeleteAccountSection scrollToEnd={scrollToEnd} />
+    </View>
+  );
+}
+
+/**
+ * Deleting the account, which nothing can undo: the button only opens the
+ * question, and the word has to be typed before the second one works.
+ */
+function DeleteAccountSection({ scrollToEnd }: { scrollToEnd: () => void }) {
+  const styles = useThemedStyles(makeStyles);
+  const { deleteAccount } = useAuth();
+  const [asking, setAsking] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState('');
+  const confirmed = typed.trim().toUpperCase() === DELETE_WORD;
+
+  function cancel() {
+    setAsking(false);
+    setTyped('');
+    setError('');
+  }
+
+  async function submit() {
+    if (!confirmed || deleting) return;
+    Keyboard.dismiss();
+    setDeleting(true);
+    setError('');
+    try {
+      // Signs out as well, which closes Settings.
+      await deleteAccount();
+      Alert.alert('Account Deleted', 'Your Ksetaria account and its data have been deleted.');
+    } catch (caught) {
+      setError(
+        caught instanceof Error && caught.message
+          ? caught.message
+          : 'Could not delete your account. Please try again.'
+      );
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <Section title="Delete Account">
+      <Text style={styles.hint}>
+        This permanently deletes your profile, tasks, reminders, routines, notes, mail and
+        familiars. An Adventurer Pass subscription is cancelled straight away. This cannot be
+        undone.
+      </Text>
+      {asking ? (
+        <Animated.View entering={FadeIn.duration(160)} style={styles.deleteForm}>
+          <Text style={styles.optionLabel}>Type {DELETE_WORD} to confirm.</Text>
+          <TextField
+            value={typed}
+            onChangeText={setTyped}
+            placeholder={DELETE_WORD}
+            autoFocus
+            // The buttons under the field have to clear the keyboard as well.
+            onFocus={() => {
+              const shown = Keyboard.addListener('keyboardDidShow', () => {
+                shown.remove();
+                scrollToEnd();
+              });
+            }}
+            autoCorrect={false}
+            autoCapitalize="characters"
+            returnKeyType="done"
+            editable={!deleting}
+            accessibilityLabel={`Type ${DELETE_WORD} to confirm`}
+            style={styles.countrySearch}
+          />
+          {error ? (
+            <Text style={styles.error} accessibilityRole="alert">
+              {error}
+            </Text>
+          ) : null}
+          <View style={styles.deleteActions}>
+            <CardButton label="Cancel" tone="ghost" onPress={cancel} disabled={deleting} />
+            <CardButton
+              label={deleting ? 'Deleting…' : 'Delete Account'}
+              tone="danger"
+              onPress={() => void submit()}
+              disabled={!confirmed || deleting}
+            />
+          </View>
+        </Animated.View>
+      ) : (
+        <View style={styles.deleteActions}>
+          <CardButton label="Delete Account" tone="danger" onPress={() => setAsking(true)} />
+        </View>
+      )}
+    </Section>
+  );
+}
+
 // --- About --------------------------------------------------------------------------
 
 function AboutPanel() {
@@ -1045,6 +1190,11 @@ const makeStyles = (palette: Palette) => {
     buttonGhostPressed: {
       backgroundColor: light ? 'rgba(15, 23, 42, 0.102)' : 'rgba(255, 255, 255, 0.12)',
     },
+    buttonDanger: {
+      borderColor: 'rgba(248, 113, 113, 0.4)',
+      backgroundColor: 'rgba(239, 68, 68, 0.12)',
+    },
+    buttonDangerPressed: { backgroundColor: 'rgba(239, 68, 68, 0.22)' },
     buttonDisabled: { opacity: 0.55 },
     buttonText: { fontFamily: fonts.semibold, fontSize: 14, color: palette.text },
     buttonTextPrimary: { color: palette.onAction },
@@ -1130,6 +1280,12 @@ const makeStyles = (palette: Palette) => {
       justifyContent: 'center',
     },
     removePressed: { backgroundColor: 'rgba(248, 113, 113, 0.14)' },
+
+    // Account: who is signed in, and the question before deleting.
+    accountRows: { gap: 9.6 },
+    valueShrink: { flexShrink: 1 },
+    deleteForm: { gap: 10 },
+    deleteActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10 },
 
     boxRow: {
       flexDirection: 'row',

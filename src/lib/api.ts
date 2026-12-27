@@ -109,6 +109,14 @@ export function completeGoogleSignup(userName: string) {
   });
 }
 
+/**
+ * Deletes the account for good: its subscription, everything saved and the
+ * sign-in. When it fails, asking again finishes what was left.
+ */
+export function deleteAccount(userId: string) {
+  return apiRequest<null>(`/api/users/${userId}`, { method: 'DELETE' });
+}
+
 /** 409 when the username is taken. */
 export function checkUsernameAvailability(username: string) {
   return apiRequest<{ available: true }>(
