@@ -18,6 +18,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { JourneyProvider, useJourney } from '@/lib/journey';
+import { clearAlarms } from '@/lib/reminderAlarms';
 import { clearWidgets } from '@/widgets/sync';
 import { colors, fonts } from '@/theme';
 
@@ -57,9 +58,12 @@ function RootNavigator() {
     return () => clearTimeout(timer);
   }, [state.status]);
 
-  // Signed out: the Home Screen widgets stop showing the last person's day.
+  // Signed out: the Home Screen widgets stop showing the last person's day,
+  // and their reminders stop ringing. Not when the server is only out of reach.
   useEffect(() => {
-    if (state.status === 'signed-out') void clearWidgets();
+    if (state.status !== 'signed-out') return;
+    clearAlarms();
+    void clearWidgets();
   }, [state.status]);
 
   if (state.status === 'loading') return null;

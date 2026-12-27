@@ -87,6 +87,13 @@ const sameRecords = (a: ReminderAlarmRecord[], b: ReminderAlarmRecord[]) =>
   JSON.stringify([...a].sort((x, y) => x.id.localeCompare(y.id))) ===
   JSON.stringify([...b].sort((x, y) => x.id.localeCompare(y.id)));
 
+/** Signed out: nothing of the last person's rings on this phone any more. */
+export function clearAlarms() {
+  // `stop` takes away a waiting alarm as well as a ringing one.
+  for (const alarm of ReminderAlarms.list()) ReminderAlarms.stop(alarm.id);
+  ReminderAlarms.clearFocus();
+}
+
 export function useReminderAlarms() {
   const { user } = useSignedInUser();
   const queryClient = useQueryClient();
@@ -151,6 +158,14 @@ export function useReminderAlarms() {
 
   // Keep the system's alarms in step with the reminders.
   const syncing = useRef(false);
+  // Off once signed out, so a sync still under way sets no more alarms.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const failed = useRef(new Set<string>());
   useEffect(() => {
     if (!supported || !loaded || syncing.current) return;
@@ -219,8 +234,9 @@ export function useReminderAlarms() {
         for (const { reminder, fire } of upcoming) {
           const key = alarmKey(reminder.id, reminder.remindAt);
           if (live.has(key) || failed.current.has(key)) continue;
+          if (!mounted.current) return;
           try {
-            await ReminderAlarms.schedule({
+            const id = await ReminderAlarms.schedule({
               reminderId: reminder.id,
               remindAt: reminder.remindAt,
               title: reminder.reminder,
@@ -229,6 +245,7 @@ export function useReminderAlarms() {
               closeLabel: REMINDER_ALARM_CLOSE_LABEL,
               snoozeLabel: REMINDER_ALARM_SNOOZE_LABEL,
             });
+            if (!mounted.current) ReminderAlarms.stop(id);
           } catch {
             // Not allowed, or the system's limit: left to the alarm screen.
             failed.current.add(key);

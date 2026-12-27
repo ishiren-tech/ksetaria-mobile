@@ -1,3 +1,4 @@
+import { FirebaseError } from 'firebase/app';
 import { getIdToken } from 'firebase/auth';
 
 import { API_BASE_URL } from '@/config/env';
@@ -32,14 +33,27 @@ export class ApiError extends Error {
 
 type RequestOptions = { method?: 'GET' | 'POST' | 'PUT' | 'DELETE'; body?: unknown };
 
+/** The signed-in user's token. Renewing an old one needs the network too. */
+async function currentIdToken() {
+  const user = auth.currentUser;
+  if (!user) return null;
+  try {
+    return await getIdToken(user);
+  } catch (error) {
+    if (error instanceof FirebaseError && error.code === 'auth/network-request-failed') {
+      throw new ApiError(SERVER_CONNECTION_ERROR, 0, true);
+    }
+    throw error;
+  }
+}
+
 /**
  * One request to the Ksetaria API, signed with the current Firebase ID token.
  * Mirrors ksetaria-web/src/utils/api/httpClient.js: the server's `message` is
  * what the user sees, and a 204 resolves to null.
  */
 export async function apiRequest<T>(path: string, { method = 'GET', body }: RequestOptions = {}) {
-  const user = auth.currentUser;
-  const token = user ? await getIdToken(user) : null;
+  const token = await currentIdToken();
 
   let response: Response;
   try {

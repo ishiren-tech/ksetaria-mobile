@@ -17,7 +17,13 @@ import {
   type ReactNode,
 } from 'react';
 
-import { ApiError, completeGoogleSignup, createAuthSession, resolveLoginEmail } from '@/lib/api';
+import {
+  ApiError,
+  completeGoogleSignup,
+  createAuthSession,
+  resolveLoginEmail,
+  SERVER_CONNECTION_ERROR,
+} from '@/lib/api';
 import { auth } from '@/lib/firebase';
 import { getGoogleIdToken, signOutOfGoogle } from '@/lib/googleSignIn';
 import type { AuthSession, Profile, User } from '@/lib/types';
@@ -26,6 +32,8 @@ type AuthState =
   /** Firebase has not yet said whether a user is persisted. */
   | { status: 'loading' }
   | { status: 'signed-out'; message?: string }
+  /** Still signed in with Firebase, but the server gave no answer yet: resumeSession asks again. */
+  | { status: 'unreachable' }
   | { status: 'signed-in'; user: User; profile: Profile | null };
 
 /** Where "Continue with Google" leaves the person (ksetaria-web's GOOGLE_SIGN_IN_RESULT). */
@@ -40,6 +48,8 @@ export type GoogleSignInResult =
 type AuthContextValue = {
   state: AuthState;
   signIn: (emailOrUsername: string, password: string) => Promise<void>;
+  /** Asks the server again after 'unreachable', and says how it ended. */
+  resumeSession: () => Promise<AuthState['status']>;
   /** Google's account chooser, then Firebase, then the Ksetaria session if there is one. */
   signInWithGoogle: () => Promise<GoogleSignInResult>;
   /** Into the app with a session signInWithGoogle found. */
@@ -95,6 +105,26 @@ function suggestUsernameFromEmail(email: string) {
 const NO_ACCOUNT_MESSAGE =
   'This account has not finished signing up. Complete sign-up on ksetaria.com, then sign in here.';
 
+/**
+ * Whether the server (or Firebase) turned this person away, rather than being
+ * out of reach or in trouble: only then are they signed out.
+ */
+function isRefusal(error: unknown) {
+  if (error instanceof ApiError) {
+    const { statusCode } = error;
+    return statusCode >= 400 && statusCode < 500 && statusCode !== 408 && statusCode !== 429;
+  }
+  return (
+    error instanceof FirebaseError &&
+    [
+      'auth/user-disabled',
+      'auth/user-token-expired',
+      'auth/invalid-user-token',
+      'auth/user-not-found',
+    ].includes(error.code)
+  );
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>({ status: 'loading' });
   const queryClient = useQueryClient();
@@ -104,11 +134,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const session: AuthSession = await createAuthSession();
       setState({ status: 'signed-in', user: session.user, profile: session.profile });
     } catch (error) {
-      // A network failure on launch should not sign a persisted user out; any
-      // answer from the server that refuses the session should.
-      if (error instanceof ApiError && error.isNetworkError && auth.currentUser) {
-        setState({ status: 'signed-out', message: error.message });
-        return;
+      // Being offline, or the server failing, must not sign anyone out.
+      if (auth.currentUser && !isRefusal(error)) {
+        setState({ status: 'unreachable' });
+        throw new Error(SERVER_CONNECTION_ERROR);
       }
       await firebaseSignOut(auth).catch(() => undefined);
       const message =
@@ -136,6 +165,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       establishSession().catch(() => undefined);
     });
     return unsubscribe;
+  }, [establishSession]);
+
+  const resumeSession = useCallback(async (): Promise<AuthState['status']> => {
+    try {
+      await establishSession();
+      return 'signed-in';
+    } catch {
+      return auth.currentUser ? 'unreachable' : 'signed-out';
+    }
   }, [establishSession]);
 
   const signIn = useCallback(
@@ -221,6 +259,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       state,
       signIn,
+      resumeSession,
       signInWithGoogle,
       startSession,
       completeGoogleSignUp,
@@ -232,6 +271,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [
       state,
       signIn,
+      resumeSession,
       signInWithGoogle,
       startSession,
       completeGoogleSignUp,
