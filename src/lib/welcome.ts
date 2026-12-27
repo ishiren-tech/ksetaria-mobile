@@ -12,9 +12,11 @@ export const WELCOME_TITLE = 'MESSAGE FROM ADMIN';
 
 /** Before the avatar creator: the last line sends them to it. */
 export const WELCOME_INTRO = [
-  'Welcome to Ksetaria, a mysterious world where your everyday goals in real life become quests, your progress earns experience, and every small victory brings you one step closer to success, to you... and the other you as well.',
+  'Welcome to Ksetaria, a mysterious world on the brink of a great danger.',
+  'Here, your real-life accomplishments become your avatar’s strength. Every task you complete and every goal you achieve grants your avatar experience.',
+  'Two worlds, one shared journey.',
   'I’m the Administrator here at Ksetaria. I welcome new adventurers and help them get registered before they begin their journey.',
-  'Hmm... I wonder how your other self looks like in Ksetaria.',
+  'Hmm... I wonder how your avatar looks like in Ksetaria.',
 ] as const;
 
 /** After the avatar is saved: the last line asks for their name. */
@@ -26,7 +28,7 @@ export const WELCOME_AFTER_AVATAR = [
 export const WELCOME_INPUT_PLACEHOLDER = 'Enter your nickname';
 export const WELCOME_SUBMIT_LABEL = 'Reply';
 export const WELCOME_SAVING_LABEL = 'Saving...';
-export const WELCOME_BEGIN_LABEL = 'Begin the Journey';
+export const WELCOME_BEGIN_LABEL = 'Start Journey';
 
 export const WELCOME_NAME_MAX_LENGTH = 10;
 export const WELCOME_NAME_REQUIRED = 'Your name is yet to be written...';

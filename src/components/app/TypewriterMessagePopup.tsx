@@ -247,7 +247,7 @@ export function MessageButton({
   );
 }
 
-/** The solid blue button: Reply, Begin the Journey. */
+/** The solid blue button: Reply, Start Journey. */
 export function MessagePrimaryButton({
   label,
   onPress,
@@ -257,7 +257,7 @@ export function MessagePrimaryButton({
   label: string;
   onPress: () => void;
   disabled?: boolean;
-  /** Across the whole footer, as Begin the Journey is. */
+  /** Across the whole footer, as Start Journey is. */
   wide?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);

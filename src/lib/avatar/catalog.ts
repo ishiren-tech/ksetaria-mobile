@@ -354,6 +354,19 @@ export const AVATAR_CATALOG: AvatarCatalog = {
         },
       ],
     },
+    // What the avatar wears once it is made: every avatar starts in the default
+    // wear, those saved before there were outfits included. It has no stage in
+    // the creator, and shows only where the figure is drawn `dressed`.
+    outfit: {
+      label: 'Outfit',
+      options: [
+        {
+          id: 'default-wear',
+          label: 'Default Wear',
+          sprites: { main: require('../../../assets/avatar/free/outfit/default_wear.png') },
+        },
+      ],
+    },
     // One at a time, or none: glasses and the gem on the face, the headband on
     // the hair, earrings on the ears.
     accessories: {
@@ -398,6 +411,7 @@ export const AVATAR_CATALOG: AvatarCatalog = {
   layers: [
     { part: 'backHair', group: 'figure' },
     { part: 'faceShape', slot: 'body', group: 'figure' },
+    { part: 'outfit', group: 'figure' },
     { part: 'faceShape', group: 'figure' },
     { part: 'makeup', group: 'figure' },
     { part: 'eyes', slot: 'iris', group: 'figure', motion: 'blink', motionOrigin: EYES_CENTRE },

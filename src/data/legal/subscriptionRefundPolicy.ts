@@ -57,8 +57,8 @@ export const SUBSCRIPTION_REFUND_POLICY: LegalDocument = Object.freeze({
     {
       heading: '8. Account Deletion',
       body: [
-        'Deleting your Ksetaria account does not automatically cancel your subscription unless clearly stated.',
-        'Please cancel your subscription before deleting your account.',
+        'Deleting your Ksetaria account cancels your subscription straight away, and you will not be charged again.',
+        'Any time left in the period you have paid for ends with the account. To use it up first, cancel your subscription and delete your account after the period ends.',
       ],
     },
     {

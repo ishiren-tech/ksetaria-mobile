@@ -27,11 +27,12 @@ import Svg, {
 
 import { Pressable } from '@/components/Pressable';
 import { useAuth } from '@/auth/AuthProvider';
-import { DiveExit } from '@/components/auth/AuthUi';
+import { DiveExit, FormError } from '@/components/auth/AuthUi';
 import { PRIMARY_BUTTON_FACE } from '@/components/auth/authTheme';
 import { RunningRim } from '@/components/auth/RunningRim';
 import { LOGO_ASPECT, LOGO_LETTERS } from '@/components/auth/logo';
 import { useLeavePage, usePageFade } from '@/components/auth/pageFade';
+import { SERVER_CONNECTION_ERROR } from '@/lib/api';
 import { useJourney } from '@/lib/journey';
 import { fonts } from '@/theme';
 
@@ -47,10 +48,27 @@ export default function StartScreen() {
   const { height, width } = useWindowDimensions();
   const { start, portal } = useJourney();
   // Someone already signed in goes on through the portal, as a sign-in does.
-  const isSignedIn = useAuth().state.status === 'signed-in';
+  const { state, resumeSession } = useAuth();
+  /** Asking the server again, after it couldn't be reached at launch. */
+  const [resuming, setResuming] = useState(false);
+  const [unreached, setUnreached] = useState(false);
   // Someone signed out goes on to sign-in, once this page has faded out.
   const { leaving, leave } = useLeavePage();
   const pageFade = usePageFade(leaving, { startsShown: true });
+
+  async function enter() {
+    let { status } = state;
+    if (status === 'unreachable') {
+      setUnreached(false);
+      setResuming(true);
+      status = await resumeSession();
+      setResuming(false);
+      // Still signed in: they stay here to try again, not sent to sign-in.
+      if (status === 'unreachable') return setUnreached(true);
+    }
+    if (status === 'signed-in') void start({ dive: true });
+    else leave(() => void start());
+  }
 
   // The app's opening: once per launch, KSETARIA's letters light up one by one
   // on the launch screen's black, then the black lifts off the gate as
@@ -139,10 +157,13 @@ export default function StartScreen() {
             </View>
           </View>
           <Animated.View style={[styles.actions, revealStyle]}>
-            <EnterButton
-              onPress={() => (isSignedIn ? void start({ dive: true }) : leave(() => void start()))}
-              disabled={portal !== 'idle' || leaving}
-            />
+            <View style={styles.enterGroup}>
+              <FormError message={unreached ? SERVER_CONNECTION_ERROR : ''} />
+              <EnterButton
+                onPress={() => void enter()}
+                disabled={portal !== 'idle' || leaving || resuming}
+              />
+            </View>
             {APP_VERSION ? <Text style={styles.version}>v{APP_VERSION}</Text> : null}
           </Animated.View>
         </SafeAreaView>
@@ -484,6 +505,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 40,
   },
+  enterGroup: { alignItems: 'center', gap: 18 },
   version: {
     fontFamily: fonts.regular,
     fontSize: 12,
