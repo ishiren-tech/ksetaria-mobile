@@ -14,7 +14,6 @@
       "supportsTablet": true,
       "infoPlist": {
         "NSAlarmKitUsageDescription": "Ksetaria rings your reminders as alarms, even when the app is closed.",
-        "NSMicrophoneUsageDescription": "Ksetaria listens for \"Qurinoa\" so you can talk to your familiar.",
         "NSSpeechRecognitionUsageDescription": "What you say to your familiar is turned into text on your iPhone."
       },
       "appleTeamId": "699T6D678H"
@@ -48,7 +47,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": false,
+          "microphonePermission": "Ksetaria listens for \"Qurinoa\" so you can talk to your familiar.",
           "recordAudioAndroid": false,
           "enableBackgroundPlayback": false
         }
