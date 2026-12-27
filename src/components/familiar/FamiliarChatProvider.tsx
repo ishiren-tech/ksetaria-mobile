@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -31,6 +32,7 @@ import {
   speakFamiliarLine,
   stopFamiliarVoice,
 } from '@/lib/familiarVoice';
+import { useFamiliarConsent } from '@/lib/familiarConsent';
 import { queryKeys } from '@/lib/queries';
 
 /*
@@ -90,6 +92,10 @@ type FamiliarChatValue = {
   dismissBubble: () => void;
   /** The last thing the familiar said aloud and the face it said it with, for it to be animated saying. */
   utterance: FamiliarUtterance | null;
+  /** Whether the user lets it use OpenAI (lib/familiarConsent). */
+  hasConsent: boolean;
+  /** Whether the chat should ask for that leave now. */
+  needsConsent: boolean;
   /** Whether it speaks its lines aloud, on this device. */
   isVoiceOn: boolean;
   setVoiceOn: (on: boolean) => void;
@@ -150,7 +156,11 @@ const TOOL_KEYS: Record<string, (userId: string) => readonly unknown[]> = {
 export function FamiliarChatProvider({ children }: { children: ReactNode }) {
   const { state } = useAuth();
   const userId = state.status === 'signed-in' ? state.user.userId : null;
-  const canSpeak = state.status === 'signed-in' && hasFamiliarAccess(state.user.subscription);
+  const hasAccess = state.status === 'signed-in' && hasFamiliarAccess(state.user.subscription);
+  // Her replies and her voice are OpenAI's: without the user's leave she only
+  // shows her own lines, and nothing is sent.
+  const { isGiven: hasConsent, isKnown: isConsentKnown } = useFamiliarConsent();
+  const canSpeak = hasAccess && hasConsent;
   const queryClient = useQueryClient();
 
   const [messages, setMessages] = useState<FamiliarMessage[]>([]);
@@ -178,9 +188,13 @@ export function FamiliarChatProvider({ children }: { children: ReactNode }) {
   // start together and last as long as the voice. Read through a ref, so the
   // callbacks built on it stay the same as the setting loads or changes.
   const voiceRef = useRef({ isVoiceOn, canSpeak, userId });
-  useEffect(() => {
+  // Before the other effects, which may ask for a line as consent is given.
+  useLayoutEffect(() => {
     voiceRef.current = { isVoiceOn, canSpeak, userId };
   }, [isVoiceOn, canSpeak, userId]);
+  useEffect(() => {
+    if (!canSpeak) stopFamiliarVoice();
+  }, [canSpeak]);
   /** Bumped by every line: one still waiting on its voice knows when a newer one came. */
   const deliveryRef = useRef(0);
   /** Whether a line is waiting on its voice, so `say` doesn't talk over it. */
@@ -248,7 +262,7 @@ export function FamiliarChatProvider({ children }: { children: ReactNode }) {
   // The energy bar is filled from the API each time the chat opens, so it is
   // right before anything is said; each reply then brings the new figure.
   useEffect(() => {
-    if (!isChatOpen || !userId || !canSpeak) return;
+    if (!isChatOpen || !userId || !hasAccess) return;
     let cancelled = false;
     getFamiliarUsage(userId)
       .then((next) => !cancelled && setUsage(next))
@@ -256,7 +270,7 @@ export function FamiliarChatProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [isChatOpen, userId, canSpeak]);
+  }, [isChatOpen, userId, hasAccess]);
 
   const setChatOpen = useCallback(
     (open: boolean) => {
@@ -329,8 +343,8 @@ export function FamiliarChatProvider({ children }: { children: ReactNode }) {
 
   // Her "Mmmm..." while she thinks, got ready as the chat opens so it is heard at once.
   useEffect(() => {
-    if (isChatOpen) prepare(THINKING_LINE);
-  }, [isChatOpen, prepare]);
+    if (isChatOpen && canSpeak) prepare(THINKING_LINE);
+  }, [isChatOpen, canSpeak, prepare]);
 
   /** Hums aloud while a reply is on its way; the reply, when it comes, cuts it off. */
   const hum = useCallback(() => {
@@ -404,6 +418,11 @@ export function FamiliarChatProvider({ children }: { children: ReactNode }) {
     async (said?: string) => {
       const text = (said ?? draft).trim();
       if (!text || isSending || !userId) return;
+      // Said aloud before consent: kept in the field until the user has chosen.
+      if (!hasConsent) {
+        setDraft(text);
+        return;
+      }
 
       append({ id: nextId(), role: 'user', content: text });
       setDraft('');
@@ -460,7 +479,7 @@ export function FamiliarChatProvider({ children }: { children: ReactNode }) {
     },
     // showReply only touches setters, so it never goes stale.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [draft, isSending, userId, queryClient, history]
+    [draft, isSending, userId, hasConsent, queryClient, history]
   );
 
   return (
@@ -477,6 +496,8 @@ export function FamiliarChatProvider({ children }: { children: ReactNode }) {
         bubble,
         dismissBubble,
         utterance,
+        hasConsent,
+        needsConsent: isConsentKnown && !hasConsent,
         isVoiceOn,
         setVoiceOn,
         say,

@@ -271,6 +271,13 @@ export type UserSettings = {
    * Missing from an API older than the setting, which means Singapore.
    */
   holidayCountryCode?: string;
+  /** When the user let their familiar use OpenAI (lib/familiarConsent); null until then. */
+  familiarAiConsentOn?: string | null;
+};
+
+/** What can be saved: consent is given or withdrawn; the API keeps when. */
+export type UserSettingsUpdate = Partial<Omit<UserSettings, 'familiarAiConsentOn'>> & {
+  familiarAiConsent?: boolean;
 };
 
 export function getUserSettings(userId: string) {
@@ -278,7 +285,7 @@ export function getUserSettings(userId: string) {
 }
 
 /** Saves the fields given; the API leaves the others as they are. */
-export function updateUserSettings(userId: string, payload: Partial<UserSettings>) {
+export function updateUserSettings(userId: string, payload: UserSettingsUpdate) {
   return apiRequest<UserSettings>(`/api/users/${userId}/settings`, {
     method: 'PUT',
     body: payload,

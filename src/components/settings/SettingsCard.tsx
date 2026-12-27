@@ -48,13 +48,15 @@ import {
   useUserSettings,
 } from '@/lib/queries';
 import { fonts, type Palette } from '@/theme';
+import { hasFamiliarAccess } from '@/lib/familiar';
+import { FAMILIAR_CONSENT_BODY, useFamiliarConsent } from '@/lib/familiarConsent';
 import { useTheme, useThemedStyles } from '@/lib/themeContext';
 
 /*
  * ksetaria-web's SettingsCard, as a full page in Profile's design (FullPage):
  * the title over the grey banner, the sections as a row of tabs under it and
  * the chosen one filling the rest of the page. Appearance saves to the account the web reads too;
- * System picks whose public holidays are shown and links Telegram; Payment Methods lists the
+ * System picks whose public holidays are shown, lets the familiar use OpenAI and links Telegram; Payment Methods lists the
  * Adventurer Pass cards; Account says who is signed in and deletes the account;
  * About opens the legal documents in place.
  *
@@ -342,6 +344,41 @@ function AppearancePanel() {
 
 // --- System -----------------------------------------------------------------------
 
+/** Leave to use OpenAI for the familiar: given or withdrawn here, saved at once. */
+function FamiliarConsentSection() {
+  const styles = useThemedStyles(makeStyles);
+  const { user } = useSignedInUser();
+  const consent = useFamiliarConsent();
+  const [error, setError] = useState('');
+  // Below Pro there is no chat or voice to allow, only an earlier yes to withdraw.
+  if (!hasFamiliarAccess(user.subscription) && !consent.isGiven) return null;
+  return (
+    <Section title="Familiar & AI">
+      <Switch
+        label="Let your Familiar use OpenAI"
+        value={consent.isGiven}
+        onChange={(given) => {
+          setError('');
+          consent
+            .set(given)
+            .catch((caught) =>
+              setError(caught instanceof Error ? caught.message : 'Could not save your choice.')
+            );
+        }}
+        disabled={!consent.isKnown || consent.isSaving}
+      />
+      <Text style={styles.hint}>
+        {FAMILIAR_CONSENT_BODY} Without it, your Familiar can’t chat or speak aloud.
+      </Text>
+      {error ? (
+        <Text style={styles.error} accessibilityRole="alert">
+          {error}
+        </Text>
+      ) : null}
+    </Section>
+  );
+}
+
 function SystemPanel() {
   const styles = useThemedStyles(makeStyles);
   const { user } = useSignedInUser();
@@ -424,6 +461,8 @@ function SystemPanel() {
     <>
       <View style={styles.options}>
         <HolidayCountrySection />
+
+        <FamiliarConsentSection />
 
         <Section title="Notifications">
           <View style={styles.optionRow}>
