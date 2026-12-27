@@ -17,6 +17,7 @@ import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
+import { RootErrorScreen } from '@/components/app/ErrorScreen';
 import { JourneyProvider, useJourney } from '@/lib/journey';
 import { clearAlarms } from '@/lib/reminderAlarms';
 import { clearWidgets } from '@/widgets/sync';
@@ -27,6 +28,9 @@ import { colors, fonts } from '@/theme';
 // between the two; this layout only lifts it itself if that never comes.
 SplashScreen.preventAutoHideAsync();
 SplashScreen.setOptions({ fade: true, duration: 600 });
+
+/** Shown if the app breaks anywhere its pages' own boundary doesn't reach. */
+export { RootErrorScreen as ErrorBoundary };
 
 /** Between the auth screens and the app: a fade, not a slide. */
 /**

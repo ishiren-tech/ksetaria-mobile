@@ -128,6 +128,8 @@ const CARD_CLOSED = {
   log: null as DailyLog | null,
 };
 
+export { PageErrorScreen as ErrorBoundary } from '@/components/app/ErrorScreen';
+
 export default function DailyLogsScreen() {
   const palette = useTheme();
   const styles = useThemedStyles(makeStyles);

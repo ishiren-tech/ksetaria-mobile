@@ -66,6 +66,8 @@ const DAY_WIDTH: Record<number, number> = {
   [RoutineType.Yearly]: 50,
 };
 
+export { PageErrorScreen as ErrorBoundary } from '@/components/app/ErrorScreen';
+
 export default function RoutinesScreen() {
   const palette = useTheme();
   const styles = useThemedStyles(makeStyles);

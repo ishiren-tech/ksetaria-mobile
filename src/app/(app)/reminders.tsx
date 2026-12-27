@@ -105,6 +105,8 @@ const MONTH_FILTERS: SelectOption<number>[] = Array.from({ length: 12 }, (_, ind
 
 const CARD_CLOSED = { mode: null as ReminderCardMode | null, reminder: null as Reminder | null };
 
+export { PageErrorScreen as ErrorBoundary } from '@/components/app/ErrorScreen';
+
 export default function RemindersScreen() {
   const palette = useTheme();
   const styles = useThemedStyles(makeStyles);

@@ -41,6 +41,8 @@ const BODY_MAX_LINES = 4;
 /** NoteRichText's gap between blocks. */
 const BLOCK_GAP = 7;
 
+export { PageErrorScreen as ErrorBoundary } from '@/components/app/ErrorScreen';
+
 export default function NotesScreen() {
   const palette = useTheme();
   const styles = useThemedStyles(makeStyles);
