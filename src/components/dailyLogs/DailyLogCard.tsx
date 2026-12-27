@@ -42,6 +42,7 @@ import { DAILY_LOG_CATEGORIES, type DailyLog, type DailyLogCategory } from '@/li
 
 import { CATEGORY_ICON } from './categoryIcons';
 import { useThemedStyles } from '@/lib/themeContext';
+import { endOfYearsShown, usePlanningDates } from '@/lib/planningLimit';
 import type { Palette } from '@/theme';
 
 /*
@@ -131,6 +132,7 @@ function FormCard({
   const cardStyles = useCardStyles();
   const styles = useThemedStyles(makeStyles);
   const isEdit = mode === 'edit';
+  const planning = usePlanningDates();
   const [values, setValues] = useState<DailyLogFormValues>(() =>
     log && isEdit ? formValuesFromLog(log) : createInitialFormValues(toDateKey(), defaultCategory)
   );
@@ -184,6 +186,7 @@ function FormCard({
         <FormField label="Date">
           <DateField
             value={values.date ? parseDateKey(values.date) : new Date()}
+            {...planning}
             onChange={(date) => update('date', toDateKey(date))}
             webValue={values.date}
             webPlaceholder="YYYY-MM-DD"
@@ -230,6 +233,8 @@ function FormCard({
               <DateField
                 mode="datetime"
                 value={deadlineDate ?? new Date()}
+                minimumDate={planning.minimumDate}
+                maximumDate={endOfYearsShown()}
                 onChange={(date) => update('deadline', toDeadlineString(date))}
                 webValue={values.deadline}
                 webPlaceholder="dd-mm-yyyy hh:mm"

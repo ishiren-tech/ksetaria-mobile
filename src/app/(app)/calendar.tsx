@@ -50,6 +50,7 @@ import {
 import type { CustomHoliday } from '@/lib/types';
 import { fonts, type Palette } from '@/theme';
 import { useTheme, useThemedStyles } from '@/lib/themeContext';
+import { firstFilterYear, lastFilterYear, yearFilterOptions } from '@/lib/yearFilter';
 
 /*
  * Calendar, after ksetaria-web's CalendarPage at phone width (shared and
@@ -64,14 +65,6 @@ const MONTH_OPTIONS: SelectOption<number>[] = Array.from({ length: 12 }, (_, ind
   value: index,
   label: new Date(2000, index, 1).toLocaleDateString(undefined, { month: 'long' }),
 }));
-
-/** The web's year filter (a few years back, one ahead), plus the year shown. */
-function yearOptions(shown: number): SelectOption<number>[] {
-  const current = new Date().getFullYear();
-  const years = new Set(Array.from({ length: 7 }, (_, index) => current - 5 + index));
-  years.add(shown);
-  return [...years].sort().map((year) => ({ value: year, label: String(year) }));
-}
 
 type HolidayTab = 'upcoming' | 'all';
 const HOLIDAY_TABS: { id: HolidayTab; label: string }[] = [
@@ -215,7 +208,7 @@ export default function CalendarScreen() {
           <SelectField
             style={styles.flex}
             value={visible.year}
-            options={yearOptions(visible.year)}
+            options={yearFilterOptions(today)}
             onChange={(year) => showMonth({ ...visible, year })}
             accessibilityLabel="Year"
           />
@@ -237,8 +230,17 @@ export default function CalendarScreen() {
               {selectedIsHoliday ? <Tag label="Holiday" tone="holiday" /> : null}
             </View>
             <View style={styles.nav}>
-              <NavButton direction="left" onPress={() => shiftMonth(-1)} />
-              <NavButton direction="right" onPress={() => shiftMonth(1)} />
+              <NavButton
+                direction="left"
+                // The arrows keep to the years the filter offers.
+                disabled={visible.year <= firstFilterYear(today) && visible.month === 0}
+                onPress={() => shiftMonth(-1)}
+              />
+              <NavButton
+                direction="right"
+                disabled={visible.year >= lastFilterYear(today) && visible.month === 11}
+                onPress={() => shiftMonth(1)}
+              />
             </View>
           </View>
 
@@ -382,16 +384,30 @@ function Tag({ label, tone }: { label: string; tone: 'weekend' | 'weekday' | 'ho
   return <Text style={[styles.tag, styles[`tag_${tone}`]]}>{label}</Text>;
 }
 
-function NavButton({ direction, onPress }: { direction: 'left' | 'right'; onPress: () => void }) {
+function NavButton({
+  direction,
+  disabled = false,
+  onPress,
+}: {
+  direction: 'left' | 'right';
+  disabled?: boolean;
+  onPress: () => void;
+}) {
   const palette = useTheme();
   const styles = useThemedStyles(makeStyles);
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
       hitSlop={4}
       accessibilityRole="button"
       accessibilityLabel={direction === 'left' ? 'Previous month' : 'Next month'}
-      style={({ pressed }) => [styles.navButton, pressed && styles.navButtonPressed]}>
+      accessibilityState={{ disabled }}
+      style={({ pressed }) => [
+        styles.navButton,
+        pressed && styles.navButtonPressed,
+        disabled && styles.navButtonDisabled,
+      ]}>
       <Icon
         ios={direction === 'left' ? 'chevron.left' : 'chevron.right'}
         android={direction === 'left' ? 'chevron_left' : 'chevron_right'}
@@ -596,6 +612,7 @@ const makeStyles = (palette: Palette) => {
       backgroundColor: light ? 'rgba(15, 23, 42, 0.102)' : 'rgba(255, 255, 255, 0.12)',
       borderColor: 'rgba(139, 92, 246, 0.55)',
     },
+    navButtonDisabled: { opacity: 0.35 },
     grid: { flex: 1, gap: 6 },
     weekRow: { flexDirection: 'row', gap: 6 },
     week: { flex: 1 },

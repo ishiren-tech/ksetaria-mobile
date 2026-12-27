@@ -47,7 +47,6 @@ import {
   getLatestSummaryMonth,
   getMonthLabel,
   hasInsightsAccess,
-  insightsYearOptions,
   isSummaryMonthAvailable,
   selectRowsInWindow,
   type FigureRowId,
@@ -59,6 +58,7 @@ import { useDailyLogList } from '@/lib/queries';
 import { usePullToRefresh } from '@/lib/usePullToRefresh';
 import { fonts, themeColor, type Palette } from '@/theme';
 import { useTheme, useThemedStyles } from '@/lib/themeContext';
+import { yearFilterOptions } from '@/lib/yearFilter';
 
 /*
  * Insights & Summary, after ksetaria-web's InsightsShellLayout at phone
@@ -189,7 +189,7 @@ export default function InsightsScreen() {
           <SelectField
             style={styles.flex}
             value={year}
-            options={insightsYearOptions(now).map((value) => ({ value, label: String(value) }))}
+            options={yearFilterOptions(now)}
             onChange={setYear}
             accessibilityLabel="Year"
           />

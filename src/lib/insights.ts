@@ -7,6 +7,7 @@
 import { CategoryLabel, StatusLabel } from '@/lib/dailyLogs';
 import { parseReminderTime } from '@/lib/reminders';
 import { Priority, TaskStatus, type DailyLog, type DailyLogCategory } from '@/lib/types';
+import { FILTER_YEAR_AHEAD, FILTER_YEAR_START } from '@/lib/yearFilter';
 import { statusColors } from '@/theme';
 
 // --- Constants -----------------------------------------------------------------
@@ -18,16 +19,6 @@ export const INSIGHTS_RANGE_OPTIONS: { value: InsightsRange; label: string }[] =
   { value: 'month', label: 'Month' },
   { value: 'year', label: 'Year' },
 ];
-
-/** data/monthYearFilters.js: the first year on record, and how far ahead tasks go. */
-const FILTER_YEAR_START = 2026;
-const FILTER_YEAR_AHEAD = 1;
-
-export function insightsYearOptions(now = new Date()) {
-  const start = Math.min(FILTER_YEAR_START, now.getFullYear());
-  const end = now.getFullYear() + FILTER_YEAR_AHEAD;
-  return Array.from({ length: end - start + 1 }, (_, index) => start + index);
-}
 
 const MONTHS = [
   'January',

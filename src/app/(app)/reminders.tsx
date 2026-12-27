@@ -40,6 +40,7 @@ import { ReminderStatus, type Reminder, type ReminderStatusValue } from '@/lib/t
 import { usePullToRefresh } from '@/lib/usePullToRefresh';
 import { fonts, type Palette } from '@/theme';
 import { useTheme, useThemedStyles } from '@/lib/themeContext';
+import { yearFilterOptions } from '@/lib/yearFilter';
 
 /*
  * Reminders, after ksetaria-web's AllRemindersPage / ReminderShellLayout at
@@ -100,14 +101,6 @@ const MONTH_FILTERS: SelectOption<number>[] = Array.from({ length: 12 }, (_, ind
   value: index + 1,
   label: new Date(2000, index, 1).toLocaleDateString('en-US', { month: 'long' }),
 }));
-
-function yearFilters(): SelectOption<number>[] {
-  const current = new Date().getFullYear();
-  return Array.from({ length: 7 }, (_, index) => current - 5 + index).map((year) => ({
-    value: year,
-    label: String(year),
-  }));
-}
 
 const CARD_CLOSED = { mode: null as ReminderCardMode | null, reminder: null as Reminder | null };
 
@@ -231,7 +224,7 @@ export default function RemindersScreen() {
           <SelectField
             style={styles.flex}
             value={year}
-            options={yearFilters()}
+            options={yearFilterOptions(today)}
             onChange={setYear}
             accessibilityLabel="Filter by year"
           />
