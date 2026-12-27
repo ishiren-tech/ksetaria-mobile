@@ -2,7 +2,7 @@ Pod::Spec.new do |s|
   s.name           = 'KsetariaAlarms'
   s.version        = '1.0.0'
   s.summary        = 'Reminder alarms through AlarmKit'
-  s.description    = 'Schedules In-App reminders as system alarms (AlarmKit, iOS 26+).'
+  s.description    = 'Schedules In-App reminders as system alarms (AlarmKit, iOS 26+), or as notifications before it.'
   s.author         = ''
   s.homepage       = 'https://ksetaria.com'
   s.platforms      = { :ios => '16.4' }

@@ -18,6 +18,7 @@ import {
   getUserSettings,
   updateUserSettings,
   type UserSettings,
+  type UserSettingsUpdate,
   getRoutines,
   createRoutine,
   updateRoutine,
@@ -333,7 +334,7 @@ export function useSaveUserSettings() {
   const queryClient = useQueryClient();
   const { user } = useSignedInUser();
   return useMutation({
-    mutationFn: (payload: Partial<UserSettings>) => updateUserSettings(user.userId, payload),
+    mutationFn: (payload: UserSettingsUpdate) => updateUserSettings(user.userId, payload),
     onSuccess: (saved, payload) =>
       queryClient.setQueryData<UserSettings>(queryKeys.settings(user.userId), (current) => ({
         ...current,

@@ -51,6 +51,7 @@ import { fonts, type Palette } from '@/theme';
 
 import { familiarNickname, useClickReaction, useSpeakingFace } from './FamiliarAtHome';
 import { useFamiliarChat, type FamiliarMessage, type SpotRect } from './FamiliarChatProvider';
+import { FamiliarConsent } from './FamiliarConsent';
 import { FamiliarStage } from './FamiliarStage';
 import { useTheme, useThemedStyles } from '@/lib/themeContext';
 
@@ -325,7 +326,7 @@ function ChatScreen({
     ? PRESENTATION.expressions.busy
     : (speakingFace ?? PRESENTATION.expressions.idle);
 
-  const canSend = !isSending && draft.trim().length > 0;
+  const canSend = !isSending && chat.hasConsent && draft.trim().length > 0;
 
   return (
     <View style={styles.screen}>
@@ -416,67 +417,75 @@ function ChatScreen({
             </Animated.View>
           </View>
 
-          {/* The field, on the keyboard. */}
+          {/* The field, on the keyboard; until the user lets her use OpenAI, that question. */}
           <Animated.View style={withChrome}>
-            {isLowBalance ? <Text style={styles.notice}>{FAMILIAR_LOW_BALANCE_LABEL}</Text> : null}
-            <View style={styles.composer}>
-              <View style={styles.field}>
-                <TextInput
-                  value={draft}
-                  onChangeText={setDraft}
-                  placeholder={
-                    voiceWake?.isHearing
-                      ? FAMILIAR_LISTENING_PLACEHOLDER
-                      : FAMILIAR_INPUT_PLACEHOLDER
-                  }
-                  placeholderTextColor={
-                    light
-                      ? 'rgba(71, 85, 105, 0.7)'
-                      : light
-                        ? 'rgba(71, 85, 105, 0.7)'
-                        : 'rgba(148, 163, 184, 0.7)'
-                  }
-                  multiline
-                  editable={!isSending}
-                  style={styles.input}
-                  accessibilityLabel={FAMILIAR_INPUT_PLACEHOLDER}
-                />
-              </View>
-              {voiceWake?.isAvailable ? (
-                <Pressable
-                  onPress={voiceWake.listenNow}
-                  disabled={isSending}
-                  accessibilityRole="button"
-                  accessibilityLabel={voiceWake.isHearing ? 'Stop listening' : 'Speak to her'}
-                  accessibilityState={{ disabled: isSending, selected: voiceWake.isHearing }}
-                  style={({ pressed }) => [
-                    styles.mic,
-                    voiceWake.isHearing && styles.micHearing,
-                    pressed && styles.micPressed,
-                    isSending && styles.micDisabled,
-                  ]}>
-                  <Icon
-                    ios={voiceWake.isHearing ? 'waveform' : 'mic.fill'}
-                    android="mic"
-                    size={18}
-                    color={voiceWake.isHearing ? '#ffffff' : light ? '#475569' : '#cbd5e1'}
-                  />
-                </Pressable>
-              ) : null}
-              <Pressable
-                onPress={send}
-                disabled={!canSend}
-                accessibilityRole="button"
-                accessibilityLabel={FAMILIAR_SEND_LABEL}
-                accessibilityState={{ disabled: !canSend }}
-                style={({ pressed }) => [
-                  styles.send,
-                  !canSend && styles.sendDisabled,
-                  pressed && canSend && styles.sendPressed,
-                ]}>
-                <Icon ios="paperplane.fill" android="send" size={17} color="#ffffff" />
-              </Pressable>
-            </View>
+            {chat.needsConsent ? (
+              <FamiliarConsent onDecline={() => void close()} />
+            ) : (
+              <>
+                {isLowBalance ? (
+                  <Text style={styles.notice}>{FAMILIAR_LOW_BALANCE_LABEL}</Text>
+                ) : null}
+                <View style={styles.composer}>
+                  <View style={styles.field}>
+                    <TextInput
+                      value={draft}
+                      onChangeText={setDraft}
+                      placeholder={
+                        voiceWake?.isHearing
+                          ? FAMILIAR_LISTENING_PLACEHOLDER
+                          : FAMILIAR_INPUT_PLACEHOLDER
+                      }
+                      placeholderTextColor={
+                        light
+                          ? 'rgba(71, 85, 105, 0.7)'
+                          : light
+                            ? 'rgba(71, 85, 105, 0.7)'
+                            : 'rgba(148, 163, 184, 0.7)'
+                      }
+                      multiline
+                      editable={!isSending}
+                      style={styles.input}
+                      accessibilityLabel={FAMILIAR_INPUT_PLACEHOLDER}
+                    />
+                  </View>
+                  {voiceWake?.isAvailable ? (
+                    <Pressable
+                      onPress={voiceWake.listenNow}
+                      disabled={isSending}
+                      accessibilityRole="button"
+                      accessibilityLabel={voiceWake.isHearing ? 'Stop listening' : 'Speak to her'}
+                      accessibilityState={{ disabled: isSending, selected: voiceWake.isHearing }}
+                      style={({ pressed }) => [
+                        styles.mic,
+                        voiceWake.isHearing && styles.micHearing,
+                        pressed && styles.micPressed,
+                        isSending && styles.micDisabled,
+                      ]}>
+                      <Icon
+                        ios={voiceWake.isHearing ? 'waveform' : 'mic.fill'}
+                        android="mic"
+                        size={18}
+                        color={voiceWake.isHearing ? '#ffffff' : light ? '#475569' : '#cbd5e1'}
+                      />
+                    </Pressable>
+                  ) : null}
+                  <Pressable
+                    onPress={send}
+                    disabled={!canSend}
+                    accessibilityRole="button"
+                    accessibilityLabel={FAMILIAR_SEND_LABEL}
+                    accessibilityState={{ disabled: !canSend }}
+                    style={({ pressed }) => [
+                      styles.send,
+                      !canSend && styles.sendDisabled,
+                      pressed && canSend && styles.sendPressed,
+                    ]}>
+                    <Icon ios="paperplane.fill" android="send" size={17} color="#ffffff" />
+                  </Pressable>
+                </View>
+              </>
+            )}
           </Animated.View>
         </KeyboardAvoidingView>
       </SafeAreaView>

@@ -34,14 +34,23 @@ export const PRIVACY_POLICY: LegalDocument = Object.freeze({
     {
       heading: '3. Familiar and AI',
       body: [
-        'Information relevant to your request may be processed by AI systems when you use the Familiar Assistant.',
+        'Your Familiar uses OpenAI, a third-party AI provider, to understand your messages, write its replies, and create its voice.',
+        'When you chat with your Familiar or it speaks aloud, we send OpenAI only what is needed. This may include:',
+        [
+          'your messages and the recent conversation',
+          'your nickname, or your name if you have no nickname',
+          'the tasks, reminders, routines, notes, and holidays the request or spoken line is about',
+          'the words your Familiar says aloud',
+        ],
+        'The Ksetaria app asks for your permission before anything is sent to OpenAI. You can withdraw it at any time in the app, under Settings, System.',
+        'OpenAI handles this information under its own terms and privacy policy.',
         'The Familiar is intended to help only with supported Ksetaria features and information about the active Familiar.',
       ],
     },
     {
       heading: '4. Third-Party Services',
       body: [
-        'Ksetaria may use trusted third-party services for hosting, authentication, payments, email, notifications, analytics, and AI processing.',
+        'Ksetaria may use trusted third-party services for hosting, authentication, payments, email, notifications, analytics, and AI processing. OpenAI provides our AI processing.',
         'We do not sell your personal data to advertisers.',
       ],
     },

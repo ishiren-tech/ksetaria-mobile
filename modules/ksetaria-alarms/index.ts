@@ -2,10 +2,14 @@ import { requireOptionalNativeModule, type EventSubscription } from 'expo';
 
 /*
  * Reminders as system alarms (iOS 26+ AlarmKit), from ios/KsetariaAlarmsModule.swift.
- * Elsewhere (Android, web, older iOS) the module is missing and isSupported is false.
+ * On older iOS they are ordinary notifications instead, with no Close or Snooze of
+ * their own (`delivery`); Focus alarms need AlarmKit (`isSupported`). Elsewhere
+ * (Android, web) the module is missing.
  */
 
 export type AlarmState = 'scheduled' | 'countdown' | 'paused' | 'alerting' | 'gone';
+/** How a reminder reaches the user with the app closed. */
+export type ReminderDelivery = 'alarm' | 'notification' | 'none';
 export type AlarmAuthorization = 'authorized' | 'denied' | 'notDetermined' | 'unsupported';
 
 /** One reminder's alarm: which reminder (and which time of it) and where the alarm stands. */
@@ -24,6 +28,8 @@ export type ReminderAlarmRecord = {
    * Remind at is still to be moved there (then `retag`).
    */
   snoozed?: boolean;
+  /** Set as a notification (before iOS 26): going off doesn't mean it was closed. */
+  notification?: boolean;
   /** Set on alarms made since Snooze follows Remind at; older ones lack it. */
   snoozeMinutes?: number;
 };
@@ -40,6 +46,7 @@ export type ScheduleAlarmOptions = {
 
 type NativeModule = {
   isSupported(): boolean;
+  delivery?(): ReminderDelivery;
   authorizationState(): AlarmAuthorization;
   requestAuthorization(): Promise<AlarmAuthorization>;
   schedule(options: ScheduleAlarmOptions): Promise<string>;
@@ -60,6 +67,9 @@ const native = requireOptionalNativeModule<NativeModule>('KsetariaAlarms');
 
 export const ReminderAlarms = {
   isSupported: () => Boolean(native?.isSupported()),
+  delivery: (): ReminderDelivery =>
+    // A build from before notifications has the module without this.
+    native?.delivery?.() ?? (native?.isSupported() ? 'alarm' : 'none'),
   authorizationState: (): AlarmAuthorization => native?.authorizationState() ?? 'unsupported',
   requestAuthorization: async (): Promise<AlarmAuthorization> =>
     native ? native.requestAuthorization() : 'unsupported',

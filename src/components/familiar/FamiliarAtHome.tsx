@@ -154,13 +154,13 @@ export function FamiliarAtHome({
 }) {
   const chat = useFamiliarChat();
   // Her cries at a tap are ready before the first tap, so they come with the flinch.
-  const { prepare, isVoiceOn } = chat;
+  const { prepare, isVoiceOn, hasConsent } = chat;
   const dialogs = familiar?.dialogs;
   useEffect(() => {
-    if (!isVoiceOn) return;
+    if (!isVoiceOn || !hasConsent) return;
     const { lines, expression } = tapLines(dialogs);
     for (const line of lines) prepare(line, expression);
-  }, [prepare, isVoiceOn, dialogs]);
+  }, [prepare, isVoiceOn, hasConsent, dialogs]);
   // Talking only while she says what her bubble shows: no bubble, no words, no talking.
   const speakingFace = useSpeakingFace(chat.utterance);
   const speaking = Boolean(speakingFace && chat.bubble?.content.trim());
