@@ -40,8 +40,10 @@ type HeaderCard = 'shop' | 'mail' | 'notifications';
 // in the same notification the Ksetral Rift uses when it is closed.
 const SHOP_MESSAGE_TITLE = 'NOTIFICATION';
 const SHOP_MESSAGE_PARAGRAPHS = ['The Ksetral Shop has not opened yet.\nComing Soon!'];
-// The shop button, first in the header; set to false to hide it again.
-const SHOW_SHOP_BUTTON = true;
+// The shop button, first in the header: hidden until there is a shop to open.
+const SHOW_SHOP_BUTTON = false;
+
+export { PageErrorScreen as ErrorBoundary } from '@/components/app/ErrorScreen';
 
 export default function HomeScreen() {
   const styles = useThemedStyles(makeStyles);

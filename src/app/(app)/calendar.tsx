@@ -89,6 +89,8 @@ const calendarTones = (palette: Palette) =>
         SLATE: 'rgba(148, 163, 184, 0.92)',
       };
 
+export { PageErrorScreen as ErrorBoundary } from '@/components/app/ErrorScreen';
+
 export default function CalendarScreen() {
   const palette = useTheme();
   const styles = useThemedStyles(makeStyles);

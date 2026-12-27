@@ -95,7 +95,6 @@ const ICONS: Record<
   calendarDays: { ios: 'calendar.badge.clock', android: 'calendar_month' },
   insight: { ios: 'lightbulb', android: 'lightbulb' },
   routine: { ios: 'repeat', android: 'repeat' },
-  gem: { ios: 'diamond', android: 'diamond' },
 };
 
 /** Stripe's redirect can beat its own webhook, so the summary is read a few times. */

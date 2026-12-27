@@ -91,6 +91,8 @@ function tint(hex: string, alpha: number) {
 
 const NO_LOGS_SCOPE = { category: null, year: null, month: null, deleted: false };
 
+export { PageErrorScreen as ErrorBoundary } from '@/components/app/ErrorScreen';
+
 export default function InsightsScreen() {
   const tc = (color: string) => themeColor(palette, color);
   const palette = useTheme();

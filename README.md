@@ -153,6 +153,10 @@ have no background, and iOS draws them in one colour over the wallpaper.
 
 ## Not done yet
 
+- Crash reports (backlog, December 2026): nothing tells us when the app crashes
+  for someone. Needs a service such as Sentry, and an account with it. The error
+  screen (`src/components/app/ErrorScreen.tsx`) is where a caught error would be
+  sent from.
 - Sign-up and password reset open ksetaria.com in the browser.
 - The avatar from the avatar creator is not drawn; the profile shows an
   uploaded picture or the default icon.
