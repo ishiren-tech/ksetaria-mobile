@@ -47,6 +47,7 @@ import {
   useReminderList,
   useSaveCustomHoliday,
 } from '@/lib/queries';
+import { useHistoryNote } from '@/lib/recordHistory';
 import type { CustomHoliday } from '@/lib/types';
 import { fonts, type Palette } from '@/theme';
 import { useTheme, useThemedStyles } from '@/lib/themeContext';
@@ -144,6 +145,9 @@ export default function CalendarScreen() {
   const selectedIsHoliday = Boolean(holidayByDate[selectedKey]);
   const dayTasks = tasksByDate[selectedKey] ?? [];
   const dayReminders = remindersByDate[selectedKey] ?? [];
+  // Said instead of "No tasks" on a day older than the plan opens.
+  const olderTasksNote = useHistoryNote('Tasks', selectedDate);
+  const olderRemindersNote = useHistoryNote('Reminders', selectedDate);
 
   /** Paging months carries the selected day along, as the web clamps it. */
   function showMonth(next: VisibleMonth) {
@@ -293,7 +297,7 @@ export default function CalendarScreen() {
               <AgendaGroup
                 title="Tasks"
                 emptyIcon={{ ios: 'text.badge.xmark', android: 'playlist_remove' }}
-                emptyMessage={emptyTasksMessage(selectedDate, today)}>
+                emptyMessage={olderTasksNote ?? emptyTasksMessage(selectedDate, today)}>
                 {dayTasks.map((task, index) => (
                   <DailyLogRow key={task.id} log={task} index={index} />
                 ))}
@@ -301,7 +305,7 @@ export default function CalendarScreen() {
               <AgendaGroup
                 title="Reminders"
                 emptyIcon={{ ios: 'bell.slash', android: 'notifications_off' }}
-                emptyMessage={emptyRemindersMessage(selectedDate, today)}>
+                emptyMessage={olderRemindersNote ?? emptyRemindersMessage(selectedDate, today)}>
                 {dayReminders.map((reminder, index) => (
                   <ReminderRow key={reminder.id} reminder={reminder} index={index} />
                 ))}

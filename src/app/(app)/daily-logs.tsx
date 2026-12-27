@@ -49,6 +49,7 @@ import {
   useMoveDailyLog,
   useSaveDailyLog,
 } from '@/lib/queries';
+import { useHistoryNote } from '@/lib/recordHistory';
 import {
   TaskStatus,
   type DailyLog,
@@ -187,14 +188,18 @@ export default function DailyLogsScreen() {
     [sourceRows, isDeletedView, statusFilter, priorityFilter, search]
   );
 
+  // The month, or its first days, is older than the plan opens.
+  const olderNote = useHistoryNote(
+    isDeletedView ? 'Deleted logs' : 'Tasks',
+    new Date(year, month - 1, 1)
+  );
+
   const isNarrowed = (!isDeletedView && statusFilter !== 'all') || priorityFilter !== 'all';
   const emptyMessage = isSearching
     ? 'No tasks match your search.'
     : isNarrowed && sourceRows.length > 0
       ? 'No tasks match these filters.'
-      : isDeletedView
-        ? 'There are no deleted logs.'
-        : 'There are no tasks yet.';
+      : (olderNote ?? (isDeletedView ? 'There are no deleted logs.' : 'There are no tasks yet.'));
 
   // Where each log sits in the whole list, for the order they slide in.
   const positions = useMemo(() => new Map(rows.map((log, index) => [log.id, index])), [rows]);
@@ -420,6 +425,11 @@ export default function DailyLogsScreen() {
               stickySectionHeadersEnabled={false}
               contentContainerStyle={styles.list}
               ListEmptyComponent={<EmptyState message={emptyMessage} />}
+              ListFooterComponent={
+                olderNote && !isSearching && rows.length > 0 ? (
+                  <Text style={styles.olderNote}>{olderNote}</Text>
+                ) : undefined
+              }
               refreshControl={<RefreshControl {...pullToRefresh} tintColor={palette.textMuted} />}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
@@ -510,6 +520,15 @@ const makeStyles = (palette: Palette) => {
       alignItems: 'center',
       gap: 10,
       paddingVertical: 36,
+      paddingHorizontal: 16,
+    },
+    olderNote: {
+      fontFamily: fonts.regular,
+      fontSize: 13,
+      lineHeight: 19,
+      color: palette.textMuted,
+      textAlign: 'center',
+      paddingVertical: 14,
       paddingHorizontal: 16,
     },
     emptyText: {
