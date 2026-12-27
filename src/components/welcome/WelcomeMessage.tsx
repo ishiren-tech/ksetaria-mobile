@@ -41,7 +41,7 @@ import {
  * adventurer it greets them and sends them to make their avatar, opens the
  * avatar creator, then comes back to admire it and ask for a nickname,
  * answering a name that won't do in the card itself. It saves the name and
- * closes only from Begin the Journey. Someone who left after making their
+ * closes only from Start Journey. Someone who left after making their
  * avatar starts again from the admiring line.
  */
 

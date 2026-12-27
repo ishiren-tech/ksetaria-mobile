@@ -10,7 +10,7 @@
     "backgroundColor": "#07080f",
     "ios": {
       "bundleIdentifier": "com.ksetaria.app",
-      "buildNumber": "35",
+      "buildNumber": "36",
       "supportsTablet": true,
       "infoPlist": {
         "NSAlarmKitUsageDescription": "Ksetaria rings your reminders as alarms, even when the app is closed.",

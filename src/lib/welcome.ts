@@ -28,7 +28,7 @@ export const WELCOME_AFTER_AVATAR = [
 export const WELCOME_INPUT_PLACEHOLDER = 'Enter your nickname';
 export const WELCOME_SUBMIT_LABEL = 'Reply';
 export const WELCOME_SAVING_LABEL = 'Saving...';
-export const WELCOME_BEGIN_LABEL = 'Begin the Journey';
+export const WELCOME_BEGIN_LABEL = 'Start Journey';
 
 export const WELCOME_NAME_MAX_LENGTH = 10;
 export const WELCOME_NAME_REQUIRED = 'Your name is yet to be written...';
