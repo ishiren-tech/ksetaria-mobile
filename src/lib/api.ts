@@ -86,10 +86,11 @@ export async function apiRequest<T>(path: string, { method = 'GET', body }: Requ
 
 // --- Auth -----------------------------------------------------------------
 
-export function resolveLoginEmail(emailOrUsername: string) {
+/** The email to sign in with. The API gives a username's away only for the right password. */
+export function resolveLoginEmail(emailOrUsername: string, password: string) {
   return apiRequest<{ email: string }>('/api/auth/resolve-login', {
     method: 'POST',
-    body: { emailOrUsername },
+    body: { emailOrUsername, password },
   });
 }
 

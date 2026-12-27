@@ -183,7 +183,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (emailOrUsername: string, password: string) => {
       let email: string;
       try {
-        ({ email } = await resolveLoginEmail(emailOrUsername.trim()));
+        ({ email } = await resolveLoginEmail(emailOrUsername.trim(), password));
         await signInWithEmailAndPassword(auth, email, password);
       } catch (error) {
         if (error instanceof ApiError) throw error;
