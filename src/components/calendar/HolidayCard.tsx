@@ -31,6 +31,7 @@ import { formatHolidayListDate } from '@/lib/holidays';
 import type { CustomHoliday } from '@/lib/types';
 import { fonts, type Palette } from '@/theme';
 import { useThemedStyles } from '@/lib/themeContext';
+import { usePlanningDates } from '@/lib/planningLimit';
 
 /*
  * ksetaria-web's AddHolidayCard: one of your own holidays read ("view", with
@@ -104,6 +105,7 @@ function ViewCard({ entry, dateKey, onClose, onEdit, onDelete }: Props & { entry
 function FormCard({ mode, dateKey, entry, onClose, onSubmit, onDelete }: Props) {
   const styles = useThemedStyles(makeStyles);
   const isEdit = mode === 'edit';
+  const planning = usePlanningDates();
   const [values, setValues] = useState<HolidayFormValues>(() =>
     holidayFormValues(dateKey, isEdit ? entry : null)
   );
@@ -183,6 +185,7 @@ function FormCard({ mode, dateKey, entry, onClose, onSubmit, onDelete }: Props) 
         <FormField label="From">
           <DateField
             value={parseDateKey(values.dateFrom || toDateKey())}
+            {...planning}
             onChange={(date) => setDateFrom(toDateKey(date))}
             webValue={values.dateFrom}
             webPlaceholder="YYYY-MM-DD"
@@ -192,6 +195,7 @@ function FormCard({ mode, dateKey, entry, onClose, onSubmit, onDelete }: Props) 
         <FormField label="To">
           <DateField
             value={parseDateKey(values.dateTo || values.dateFrom || toDateKey())}
+            {...planning}
             onChange={(date) => setDateTo(toDateKey(date))}
             webValue={values.dateTo}
             webPlaceholder="YYYY-MM-DD"

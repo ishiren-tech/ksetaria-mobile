@@ -2,11 +2,14 @@ import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/d
 import { useState } from 'react';
 import { Modal, Platform, StyleSheet, View } from 'react-native';
 
+import { MonthCalendar } from '@/components/MonthCalendar';
 import { Pressable } from '@/components/Pressable';
 import { glassColors } from '@/components/app/GlassCard';
 import { Icon, Text, TextField } from '@/components/ui';
 import { fonts, type Palette } from '@/theme';
+import { endOfYearsShown } from '@/lib/planningLimit';
 import { useTheme, useThemedStyles } from '@/lib/themeContext';
+import { firstFilterYear } from '@/lib/yearFilter';
 
 type Mode = 'date' | 'datetime' | 'time';
 
@@ -24,14 +27,19 @@ function formatValue(value: Date, mode: Mode) {
 
 /**
  * A date (or date and time) picker, drawn as one of the form's fields: a
- * calendar icon and the value. On iOS it opens a panel with the inline
- * calendar (a wheel for a time alone), on Android the system dialogs, and on
- * web it is a plain text field.
+ * calendar icon and the value. On iOS it opens a panel with a month calendar
+ * (a wheel for a time alone), on Android the system dialogs, and on web it is
+ * a plain text field.
+ *
+ * The earliest and latest dates bound what can be picked. A value already
+ * outside them stretches them, as the system pickers would otherwise change it.
  */
 export function DateField({
   value,
   onChange,
   mode = 'date',
+  minimumDate = new Date(firstFilterYear(), 0, 1),
+  maximumDate = endOfYearsShown(),
   webPlaceholder,
   webValue,
   onWebChange,
@@ -39,6 +47,8 @@ export function DateField({
   value: Date;
   onChange: (date: Date) => void;
   mode?: Mode;
+  minimumDate?: Date;
+  maximumDate?: Date;
   /** Web only: the field is typed, in the API's own format. */
   webPlaceholder?: string;
   webValue?: string;
@@ -59,10 +69,16 @@ export function DateField({
     );
   }
 
+  const bounds = {
+    minimumDate: value < minimumDate ? value : minimumDate,
+    maximumDate: value > maximumDate ? value : maximumDate,
+  };
+
   function openAndroid() {
     DateTimePickerAndroid.open({
       value,
       mode: mode === 'time' ? 'time' : 'date',
+      ...(mode === 'time' ? null : bounds),
       // Fires only when a date is set; a dismissed dialog changes nothing.
       onValueChange: (_, selectedDate) => {
         if (mode !== 'datetime') return onChange(selectedDate);
@@ -107,14 +123,27 @@ export function DateField({
           />
           <View style={styles.center} pointerEvents="box-none">
             <View style={styles.panel}>
-              <DateTimePicker
-                value={value}
-                mode={mode}
-                display={mode === 'time' ? 'spinner' : 'inline'}
-                themeVariant={palette.name}
-                accentColor={palette.accent}
-                onValueChange={(_, selected) => onChange(selected)}
-              />
+              {mode === 'time' ? null : (
+                <MonthCalendar
+                  value={value}
+                  minimumDate={bounds.minimumDate}
+                  maximumDate={bounds.maximumDate}
+                  onChange={onChange}
+                />
+              )}
+              {mode === 'date' ? null : (
+                <View style={mode === 'datetime' && styles.timeRow}>
+                  {mode === 'datetime' ? <Text style={styles.timeLabel}>Time</Text> : null}
+                  <DateTimePicker
+                    value={value}
+                    mode="time"
+                    display={mode === 'time' ? 'spinner' : 'compact'}
+                    themeVariant={palette.name}
+                    accentColor={palette.accent}
+                    onValueChange={(_, selected) => onChange(selected)}
+                  />
+                </View>
+              )}
               <Pressable
                 onPress={() => setOpen(false)}
                 accessibilityRole="button"
@@ -161,6 +190,8 @@ const makeStyles = (palette: Palette) => {
       gap: 8,
       boxShadow: '0 12px 32px rgba(0, 0, 0, 0.45)',
     },
+    timeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    timeLabel: { fontFamily: fonts.medium, fontSize: 15, color: palette.text, paddingLeft: 8 },
     done: {
       alignSelf: 'flex-end',
       minHeight: 40,

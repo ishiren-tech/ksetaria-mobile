@@ -343,6 +343,8 @@ function FieldInput({
       <View style={styles.dateRow}>
         <DateField
           value={date ?? new Date(2000, 0, 1)}
+          minimumDate={new Date(1900, 0, 1)}
+          maximumDate={new Date()}
           onChange={(next) => onChange('dateOfBirth', toDmy(next))}
           webValue={values.dateOfBirth}
           webPlaceholder="DD-MM-YYYY"

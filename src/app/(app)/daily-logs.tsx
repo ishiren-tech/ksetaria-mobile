@@ -58,6 +58,7 @@ import {
 import { usePullToRefresh } from '@/lib/usePullToRefresh';
 import { fonts, type Palette } from '@/theme';
 import { useTheme, useThemedStyles } from '@/lib/themeContext';
+import { yearFilterOptions } from '@/lib/yearFilter';
 
 /*
  * Daily Logs, after ksetaria-web's AllDailyLogPage / DailyLogShellLayout at
@@ -112,15 +113,6 @@ const MONTH_FILTERS: SelectOption<number>[] = Array.from({ length: 12 }, (_, ind
     month: 'long',
   }),
 }));
-
-/** This year and the few around it, as the web's year filter offers. */
-function yearFilters(): SelectOption<number>[] {
-  const current = new Date().getFullYear();
-  return Array.from({ length: 7 }, (_, index) => current - 5 + index).map((year) => ({
-    value: year,
-    label: String(year),
-  }));
-}
 
 /** The status button of a swiped log: its current status, in the status's colour. */
 const STATUS_ICON: Record<TaskStatusValue, Pick<SwipeAction, 'ios' | 'android'>> = {
@@ -343,7 +335,7 @@ export default function DailyLogsScreen() {
             <SelectField
               style={styles.flex}
               value={year}
-              options={yearFilters()}
+              options={yearFilterOptions(today)}
               onChange={setYear}
               accessibilityLabel="Filter by year"
             />

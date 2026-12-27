@@ -36,6 +36,7 @@ import {
 } from '@/lib/reminders';
 import type { Reminder } from '@/lib/types';
 import { useThemedStyles } from '@/lib/themeContext';
+import { usePlanningDates } from '@/lib/planningLimit';
 import type { Palette } from '@/theme';
 
 /*
@@ -135,6 +136,7 @@ function DetailsCard({ reminder, onClose, onEdit, onDelete }: CardProps & { remi
 function FormCard({ mode, reminder, onClose, onSubmit, onDelete }: CardProps) {
   const styles = useThemedStyles(makeStyles);
   const isEdit = mode === 'edit';
+  const planning = usePlanningDates();
   const [values, setValues] = useState<ReminderFormValues>(() =>
     reminder && isEdit ? reminderValuesFromReminder(reminder) : createInitialReminderValues()
   );
@@ -224,13 +226,18 @@ function FormCard({ mode, reminder, onClose, onSubmit, onDelete }: CardProps) {
         <DateField
           mode="datetime"
           value={values.dueTime}
+          {...planning}
           onChange={(date) => update('dueTime', date)}
         />
       </FormField>
 
       <FormField label="Remind at">
         <View style={styles.remindAt}>
-          <DateField value={values.remindAt} onChange={(date) => updateRemindAt({ date })} />
+          <DateField
+            value={values.remindAt}
+            {...planning}
+            onChange={(date) => updateRemindAt({ date })}
+          />
           <View style={styles.remindAtTime}>
             <SelectField
               style={styles.flex}
