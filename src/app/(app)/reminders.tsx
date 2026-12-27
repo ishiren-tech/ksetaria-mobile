@@ -25,6 +25,7 @@ import {
 import { ReminderRow } from '@/components/reminders/ReminderRow';
 import { Icon, Text } from '@/components/ui';
 import { useDeleteReminder, useReminderList, useSaveReminder } from '@/lib/queries';
+import { useHistoryNote } from '@/lib/recordHistory';
 import {
   REMINDER_STATUS_COLORS,
   formatDueDateLine,
@@ -167,10 +168,13 @@ export default function RemindersScreen() {
     [rows]
   );
 
+  // The month, or its first days, is older than the plan opens.
+  const olderNote = useHistoryNote('Reminders', new Date(year, month - 1, 1));
+
   const emptyMessage = search.trim()
     ? 'No reminders match your search.'
     : searched.length === 0
-      ? 'There are no reminders yet.'
+      ? (olderNote ?? 'There are no reminders yet.')
       : `No ${activeCard.label.toLowerCase()} reminders.`;
 
   async function handleSubmit(values: ReminderFormValues) {
@@ -312,6 +316,11 @@ export default function RemindersScreen() {
                 </Text>
               </View>
             }
+            ListFooterComponent={
+              olderNote && searched.length > 0 ? (
+                <Text style={styles.olderNote}>{olderNote}</Text>
+              ) : undefined
+            }
             refreshControl={<RefreshControl {...pullToRefresh} tintColor={palette.textMuted} />}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
@@ -441,6 +450,15 @@ const makeStyles = (palette: Palette) => {
       letterSpacing: 0.3,
     },
     message: { alignItems: 'center', gap: 10, paddingVertical: 36, paddingHorizontal: 16 },
+    olderNote: {
+      fontFamily: fonts.regular,
+      fontSize: 13,
+      lineHeight: 19,
+      color: light ? 'rgba(51, 65, 85, 0.78)' : 'rgba(226, 232, 240, 0.78)',
+      textAlign: 'center',
+      paddingVertical: 14,
+      paddingHorizontal: 16,
+    },
     messageText: {
       fontFamily: fonts.regular,
       fontSize: 14,
