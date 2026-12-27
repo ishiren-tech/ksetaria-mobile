@@ -4,7 +4,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -13,7 +12,6 @@ import {
 import { useAuth } from '@/auth/AuthProvider';
 import { ApiError } from '@/lib/api';
 import {
-  activeFamiliarKey,
   FAMILIAR_ERROR_FALLBACK,
   familiarEnergy,
   getFamiliarUsage,
@@ -21,17 +19,9 @@ import {
   sendFamiliarMessage,
   type FamiliarChatResult,
   hasFamiliarAccess,
-  type ActiveFamiliar,
   type FamiliarChatTurn,
   type FamiliarExpression,
 } from '@/lib/familiar';
-import {
-  loadFamiliarVoiceOn,
-  saveFamiliarVoiceOn,
-  prepareFamiliarLine,
-  speakFamiliarLine,
-  stopFamiliarVoice,
-} from '@/lib/familiarVoice';
 import { useFamiliarConsent } from '@/lib/familiarConsent';
 import { queryKeys } from '@/lib/queries';
 
@@ -41,28 +31,21 @@ import { queryKeys } from '@/lib/queries';
  * The web keeps it for the browser tab; here it lasts until the app is closed
  * or the user signs out.
  *
- * It also carries what the familiar says out loud on Home: the last reply,
+ * It also carries what the familiar says on Home: the last reply,
  * or a line of its own (`say`), shown in its speech bubble, and an
  * `utterance` it can be animated speaking.
  */
 
 /** How many turns go back to the API as context. */
 const MAX_HISTORY_MESSAGES = 20;
-/** What she hums aloud while she thinks of a reply (heard only, not shown). */
-const THINKING_LINE = 'Mmmm...';
-
-/** How long a line waits for its voice before it is shown without it. */
-const VOICE_WAIT_MS = 6000;
 /** Stops a long conversation from growing without bound. */
 const MAX_MESSAGES = 60;
 
-/** A line the familiar says aloud, and the face it says it with. */
+/** A line the familiar says, and the face it says it with. */
 export type FamiliarUtterance = {
   id: string;
   content: string;
   expression: FamiliarExpression;
-  /** How long its voice takes to say it, when said aloud: the face talks exactly that long. */
-  voiceMs?: number;
 };
 
 export type FamiliarMessage = {
@@ -72,8 +55,6 @@ export type FamiliarMessage = {
   isError?: boolean;
   /** Its line on opening the chat: shown, but not sent back to the API as context. */
   isGreeting?: boolean;
-  /** How long its voice takes to say it, when said aloud: the bubble stays up at least that long. */
-  voiceMs?: number;
 };
 
 type FamiliarChatValue = {
@@ -90,25 +71,20 @@ type FamiliarChatValue = {
   /** What the speech bubble shows, if anything. */
   bubble: FamiliarMessage | null;
   dismissBubble: () => void;
-  /** The last thing the familiar said aloud and the face it said it with, for it to be animated saying. */
+  /** The last thing the familiar said and the face it said it with, for it to be animated saying. */
   utterance: FamiliarUtterance | null;
   /** Whether the user lets it use OpenAI (lib/familiarConsent). */
   hasConsent: boolean;
   /** Whether the chat should ask for that leave now. */
   needsConsent: boolean;
-  /** Whether it speaks its lines aloud, on this device. */
-  isVoiceOn: boolean;
-  setVoiceOn: (on: boolean) => void;
   /** A line of its own, kept out of the chat; never interrupts. Returns whether it spoke. */
   say: (text: string, expression?: FamiliarExpression) => boolean;
-  /** Gets a line's voice ready ahead of time (a cry at a tap can't wait for it). */
-  prepare: (text: string, expression?: FamiliarExpression) => void;
   /**
    * Its cry when tapped: said at once, over whatever it was saying, in the Home
-   * bubble unless the chat is open (there it is only heard and seen).
+   * bubble unless the chat is open (there only her face shows it).
    */
   exclaim: (text: string, expression?: FamiliarExpression) => void;
-  /** Its line as the chat opens, at the end of the conversation and said aloud. */
+  /** Its line as the chat opens, at the end of the conversation. */
   greet: (text: string) => void;
   /** Whether the chat screen is open: replies then stay in it, not the Home bubble. */
   isChatOpen: boolean;
@@ -157,10 +133,9 @@ export function FamiliarChatProvider({ children }: { children: ReactNode }) {
   const { state } = useAuth();
   const userId = state.status === 'signed-in' ? state.user.userId : null;
   const hasAccess = state.status === 'signed-in' && hasFamiliarAccess(state.user.subscription);
-  // Her replies and her voice are OpenAI's: without the user's leave she only
-  // shows her own lines, and nothing is sent.
+  // Her replies are OpenAI's: without the user's leave she only shows her own
+  // lines, and nothing is sent.
   const { isGiven: hasConsent, isKnown: isConsentKnown } = useFamiliarConsent();
-  const canSpeak = hasAccess && hasConsent;
   const queryClient = useQueryClient();
 
   const [messages, setMessages] = useState<FamiliarMessage[]>([]);
@@ -170,66 +145,6 @@ export function FamiliarChatProvider({ children }: { children: ReactNode }) {
   const [history, setHistory] = useState<FamiliarChatTurn[]>([]);
   const [bubble, setBubbleState] = useState<FamiliarMessage | null>(null);
   const [utterance, setUtterance] = useState<FamiliarChatValue['utterance']>(null);
-  // Everything it says is said aloud too, in its own voice, unless turned off here.
-  const [isVoiceOn, setVoiceOnState] = useState(true);
-  useEffect(() => {
-    void loadFamiliarVoiceOn().then(setVoiceOnState);
-  }, []);
-  const setVoiceOn = useCallback((on: boolean) => {
-    setVoiceOnState(on);
-    void saveFamiliarVoiceOn(on);
-    if (!on) stopFamiliarVoice();
-  }, []);
-  useEffect(() => {
-    if (!utterance) stopFamiliarVoice();
-  }, [utterance]);
-
-  // Each line waits for its voice, then its words, its face and its voice all
-  // start together and last as long as the voice. Read through a ref, so the
-  // callbacks built on it stay the same as the setting loads or changes.
-  const voiceRef = useRef({ isVoiceOn, canSpeak, userId });
-  // Before the other effects, which may ask for a line as consent is given.
-  useLayoutEffect(() => {
-    voiceRef.current = { isVoiceOn, canSpeak, userId };
-  }, [isVoiceOn, canSpeak, userId]);
-  useEffect(() => {
-    if (!canSpeak) stopFamiliarVoice();
-  }, [canSpeak]);
-  /** Bumped by every line: one still waiting on its voice knows when a newer one came. */
-  const deliveryRef = useRef(0);
-  /** Whether a line is waiting on its voice, so `say` doesn't talk over it. */
-  const waitingRef = useRef(false);
-  const deliver = useCallback(
-    async (
-      content: string,
-      expression: FamiliarExpression,
-      show: (timing: { voiceMs?: number; isLatest: boolean }) => void
-    ) => {
-      const ticket = ++deliveryRef.current;
-      const voice = voiceRef.current;
-      if (!voice.isVoiceOn || !voice.canSpeak || !voice.userId) {
-        waitingRef.current = false;
-        stopFamiliarVoice();
-        show({ isLatest: true });
-        return;
-      }
-      waitingRef.current = true;
-      const familiar = queryClient.getQueryData<ActiveFamiliar | null>(
-        activeFamiliarKey(voice.userId)
-      );
-      const voiceMs = await speakFamiliarLine(
-        voice.userId,
-        { id: familiar?.id ?? 'familiar', voiceKey: familiar?.voiceKey },
-        content,
-        expression,
-        { waitMs: VOICE_WAIT_MS }
-      );
-      const isLatest = ticket === deliveryRef.current;
-      if (isLatest) waitingRef.current = false;
-      show({ voiceMs: voiceMs ?? undefined, isLatest });
-    },
-    [queryClient]
-  );
   // Read by `say` the moment it is called, so it never talks over anything.
   const bubbleRef = useRef<FamiliarMessage | null>(null);
   const sendingRef = useRef(false);
@@ -287,105 +202,38 @@ export function FamiliarChatProvider({ children }: { children: ReactNode }) {
     (text: string, expression: FamiliarExpression = 'normal') => {
       const content = String(text ?? '').trim();
       const isBusy =
-        sendingRef.current ||
-        chatOpenRef.current ||
-        elsewhereRef.current ||
-        bubbleRef.current ||
-        waitingRef.current;
+        sendingRef.current || chatOpenRef.current || elsewhereRef.current || bubbleRef.current;
       if (!content || isBusy) return false;
-      void deliver(content, expression, ({ voiceMs, isLatest }) => {
-        // Gone quiet if, while it waited, a newer line came, a question was
-        // asked or the chat opened.
-        if (!isLatest) return;
-        if (sendingRef.current || chatOpenRef.current) {
-          stopFamiliarVoice();
-          return;
-        }
-        const line: FamiliarMessage = { id: nextId(), role: 'assistant', content, voiceMs };
-        setBubble(line);
-        setUtterance({ id: line.id, content, expression, voiceMs });
-      });
+      const line: FamiliarMessage = { id: nextId(), role: 'assistant', content };
+      setBubble(line);
+      setUtterance({ id: line.id, content, expression });
       return true;
     },
-    [setBubble, deliver]
-  );
-
-  const prepare = useCallback(
-    (text: string, expression: FamiliarExpression = 'normal') => {
-      const voice = voiceRef.current;
-      if (!voice.isVoiceOn || !voice.canSpeak || !voice.userId || !text.trim()) return;
-      const familiar = queryClient.getQueryData<ActiveFamiliar | null>(
-        activeFamiliarKey(voice.userId)
-      );
-      void prepareFamiliarLine(
-        voice.userId,
-        { id: familiar?.id ?? 'familiar', voiceKey: familiar?.voiceKey },
-        text.trim(),
-        expression
-      );
-    },
-    [queryClient]
+    [setBubble]
   );
 
   const exclaim = useCallback(
     (text: string, expression: FamiliarExpression = 'normal') => {
       const content = String(text ?? '').trim();
       if (!content) return;
-      void deliver(content, expression, ({ voiceMs, isLatest }) => {
-        if (!isLatest) return;
-        const line: FamiliarMessage = { id: nextId(), role: 'assistant', content, voiceMs };
-        if (!chatOpenRef.current) setBubble(line);
-        setUtterance({ id: line.id, content, expression, voiceMs });
-      });
+      const line: FamiliarMessage = { id: nextId(), role: 'assistant', content };
+      if (!chatOpenRef.current) setBubble(line);
+      setUtterance({ id: line.id, content, expression });
     },
-    [setBubble, deliver]
+    [setBubble]
   );
-
-  // Her "Mmmm..." while she thinks, got ready as the chat opens so it is heard at once.
-  useEffect(() => {
-    if (isChatOpen && canSpeak) prepare(THINKING_LINE);
-  }, [isChatOpen, canSpeak, prepare]);
-
-  /** Hums aloud while a reply is on its way; the reply, when it comes, cuts it off. */
-  const hum = useCallback(() => {
-    const voice = voiceRef.current;
-    if (!voice.isVoiceOn || !voice.canSpeak || !voice.userId) return;
-    const familiar = queryClient.getQueryData<ActiveFamiliar | null>(
-      activeFamiliarKey(voice.userId)
-    );
-    void speakFamiliarLine(
-      voice.userId,
-      { id: familiar?.id ?? 'familiar', voiceKey: familiar?.voiceKey },
-      THINKING_LINE,
-      'normal'
-    );
-  }, [queryClient]);
 
   // One greeting per opening: an earlier one with nothing said since is replaced.
-  const greet = useCallback(
-    (text: string) => {
-      const content = String(text ?? '').trim();
-      // Opened by "Qurinoa, ..." the question is already on its way: no greeting over it.
-      if (!content || sendingRef.current) return;
-      void deliver(content, 'normal', ({ voiceMs, isLatest }) => {
-        if (!isLatest) return;
-        const line: FamiliarMessage = {
-          id: nextId(),
-          role: 'assistant',
-          content,
-          isGreeting: true,
-          voiceMs,
-        };
-        setMessages((current) =>
-          [...(current.at(-1)?.isGreeting ? current.slice(0, -1) : current), line].slice(
-            -MAX_MESSAGES
-          )
-        );
-        setUtterance({ id: line.id, content, expression: 'normal', voiceMs });
-      });
-    },
-    [deliver]
-  );
+  const greet = useCallback((text: string) => {
+    const content = String(text ?? '').trim();
+    // Opened by "Qurinoa, ..." the question is already on its way: no greeting over it.
+    if (!content || sendingRef.current) return;
+    const line: FamiliarMessage = { id: nextId(), role: 'assistant', content, isGreeting: true };
+    setMessages((current) =>
+      [...(current.at(-1)?.isGreeting ? current.slice(0, -1) : current), line].slice(-MAX_MESSAGES)
+    );
+    setUtterance({ id: line.id, content, expression: 'normal' });
+  }, []);
 
   // A different account (or none) starts a fresh conversation.
   const [owner, setOwner] = useState(userId);
@@ -402,17 +250,12 @@ export function FamiliarChatProvider({ children }: { children: ReactNode }) {
   const append = (message: FamiliarMessage) =>
     setMessages((current) => [...current, message].slice(-MAX_MESSAGES));
 
-  // Into the chat, and the Home bubble when the chat isn't open to show it,
-  // as its voice starts. Always kept in the chat, even if a newer line (a tap)
-  // came while it waited; only then is it neither shown in the bubble nor said.
-  const showReply = (reply: FamiliarMessage) =>
-    deliver(reply.content, 'normal', ({ voiceMs, isLatest }) => {
-      const shown = { ...reply, voiceMs };
-      append(shown);
-      if (!isLatest) return;
-      if (!chatOpenRef.current) setBubble(shown);
-      setUtterance({ id: shown.id, content: shown.content, expression: 'normal', voiceMs });
-    });
+  // Into the chat, and the Home bubble when the chat isn't open to show it.
+  const showReply = (reply: FamiliarMessage) => {
+    append(reply);
+    if (!chatOpenRef.current) setBubble(reply);
+    setUtterance({ id: reply.id, content: reply.content, expression: 'normal' });
+  };
 
   const send = useCallback(
     async (said?: string) => {
@@ -430,15 +273,13 @@ export function FamiliarChatProvider({ children }: { children: ReactNode }) {
       sendingRef.current = true;
       // A new question clears the last answer from the bubble.
       setBubble(null);
-      hum();
 
       try {
         const result = await sendFamiliarMessage(userId, text, history);
         const reply = String(result?.reply ?? '').trim() || FAMILIAR_ERROR_FALLBACK;
         setUsage(result?.usage ?? null);
         const replyMessage: FamiliarMessage = { id: nextId(), role: 'assistant', content: reply };
-        // Still thinking until its voice is ready, then it answers aloud.
-        await showReply(replyMessage);
+        showReply(replyMessage);
         setHistory(
           [
             ...history,
@@ -471,7 +312,7 @@ export function FamiliarChatProvider({ children }: { children: ReactNode }) {
           content: reason,
           isError: true,
         };
-        await showReply(replyMessage);
+        showReply(replyMessage);
       } finally {
         setIsSending(false);
         sendingRef.current = false;
@@ -498,10 +339,7 @@ export function FamiliarChatProvider({ children }: { children: ReactNode }) {
         utterance,
         hasConsent,
         needsConsent: isConsentKnown && !hasConsent,
-        isVoiceOn,
-        setVoiceOn,
         say,
-        prepare,
         exclaim,
         greet,
         isChatOpen,

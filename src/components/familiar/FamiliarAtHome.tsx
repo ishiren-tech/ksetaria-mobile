@@ -24,7 +24,6 @@ import {
   pickGreeting,
   pickIntroduction,
   pickTapLine,
-  tapLines,
 } from '@/lib/familiars/dialogs';
 import { QURINOA_PRESENTATION } from '@/lib/familiars/qurinoa';
 import { getUpcomingHolidays } from '@/lib/holidays';
@@ -51,8 +50,6 @@ const BUBBLE_MIN_MS = 6000;
 const MIN_TALK_AFTER_FACE_MS = 500;
 const BUBBLE_MS_PER_CHARACTER = 55;
 const BUBBLE_MAX_MS = 30000;
-/** How long the bubble stays after its voice ends, at the least. */
-const BUBBLE_AFTER_VOICE_MS = 2000;
 const GREETING_DELAY_MS = 1500;
 const GREETING_RETRY_MS = 3000;
 const GREETING_GIVE_UP_MS = 60000;
@@ -79,10 +76,8 @@ export function useSpeakingFace(utterance: FamiliarUtterance | null) {
   useEffect(() => {
     if (!utterance || utterance.id === alreadySaid || !utterance.content.trim()) return;
     const { msPerCharacter, minMs, maxMs } = PRESENTATION.speaking;
-    // As long as its voice takes to say it, or else as long as reading it aloud would.
-    const ms =
-      utterance.voiceMs ??
-      Math.min(maxMs, Math.max(minMs, utterance.content.length * msPerCharacter));
+    // As long as saying it aloud would take.
+    const ms = Math.min(maxMs, Math.max(minMs, utterance.content.length * msPerCharacter));
     const { faceMs, ...faces } = PRESENTATION.lineFaces;
     const opening: string | undefined = faces[utterance.expression as keyof typeof faces];
     const talks: Record<string, string> = PRESENTATION.lineTalk;
@@ -153,14 +148,6 @@ export function FamiliarAtHome({
   enter?: boolean;
 }) {
   const chat = useFamiliarChat();
-  // Her cries at a tap are ready before the first tap, so they come with the flinch.
-  const { prepare, isVoiceOn, hasConsent } = chat;
-  const dialogs = familiar?.dialogs;
-  useEffect(() => {
-    if (!isVoiceOn || !hasConsent) return;
-    const { lines, expression } = tapLines(dialogs);
-    for (const line of lines) prepare(line, expression);
-  }, [prepare, isVoiceOn, hasConsent, dialogs]);
   // Talking only while she says what her bubble shows: no bubble, no words, no talking.
   const speakingFace = useSpeakingFace(chat.utterance);
   const speaking = Boolean(speakingFace && chat.bubble?.content.trim());
@@ -257,15 +244,13 @@ function SpeechBubble({ spot }: { spot: SpotLayout }) {
     frame.current?.measureInWindow((x) => setSpotX(x));
   }, [open]);
 
-  // Each reply stays up long enough to read, and past the end of its voice; a
-  // tap on it dismisses it.
+  // Each reply stays up long enough to read; a tap on it dismisses it.
   useEffect(() => {
     if (!bubble) return;
-    const toRead = Math.min(
+    const ms = Math.min(
       BUBBLE_MAX_MS,
       Math.max(BUBBLE_MIN_MS, bubble.content.length * BUBBLE_MS_PER_CHARACTER)
     );
-    const ms = Math.max(toRead, (bubble.voiceMs ?? 0) + BUBBLE_AFTER_VOICE_MS);
     const timer = setTimeout(dismissBubble, ms);
     return () => clearTimeout(timer);
   }, [bubble, dismissBubble]);

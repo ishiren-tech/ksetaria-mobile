@@ -8,11 +8,6 @@ import { familiarNickname } from './FamiliarAtHome';
 import { useFamiliarChat } from './FamiliarChatProvider';
 import { useSignedInUser } from '@/auth/AuthProvider';
 import { activeFamiliarKey, type ActiveFamiliar } from '@/lib/familiar';
-import {
-  familiarSpeakingUntil,
-  resetFamiliarAudioMode,
-  stopFamiliarVoice,
-} from '@/lib/familiarVoice';
 import { findWakePhrase, withoutWakePhrase } from '@/lib/wakePhrase';
 
 /*
@@ -21,11 +16,10 @@ import { findWakePhrase, withoutWakePhrase } from '@/lib/wakePhrase';
  * question ("Qurinoa, what's on today?") the chat opens and the question
  * is sent; called alone, the chat opens, she greets, and what is said next is
  * sent. The words show in the message field as they are heard. After she
- * answers aloud she keeps listening a few seconds for a follow-up, with no
- * need to call her again.
+ * answers she keeps listening a few seconds for a follow-up, with no need to
+ * call her again.
  *
- * Her own voice is left out (she would hear herself), and nothing is heard
- * while she thinks. The microphone stops when the app leaves the screen; iOS
+ * Nothing is heard while she thinks. The microphone stops when the app leaves the screen; iOS
  * lets no app but Siri listen with the phone locked. It can be turned off with
  * the mic switch in the chat, on this device.
  *
@@ -140,7 +134,7 @@ export function useFamiliarVoiceWake({
     })();
     return () => {
       cancelled = true;
-      void Speech.stop().then(resetFamiliarAudioMode);
+      void Speech.stop();
       setListening(false);
       setHearing(false);
     };
@@ -173,8 +167,8 @@ export function useFamiliarVoiceWake({
     const transcripts = Speech.onTranscript((text, isFinal) => {
       const { chat, openChat, names, nickname } = live.current;
       const now = Date.now();
-      // Her own voice, or words while she thinks: not for her.
-      if (familiarSpeakingUntil() || chat.isSending) return;
+      // Words while she thinks: not for her.
+      if (chat.isSending) return;
       const called = names();
 
       if (now < state.current.hearingUntil) {
@@ -219,15 +213,15 @@ export function useFamiliarVoiceWake({
     };
   }, [submit]);
 
-  // Keeps time: her voice ending starts a fresh hearing (so none of it is taken
-  // for words to her), opens the follow-up after an answer, and closes the
-  // window when nothing more is said.
+  // Keeps time: her answer starts a fresh hearing (so nothing said while she
+  // thought is taken for words to her) and opens the follow-up, and the window
+  // closes when nothing more is said.
   useEffect(() => {
     if (!isListening) return;
     const tick = setInterval(() => {
       const { chat } = live.current;
       const now = Date.now();
-      const busy = familiarSpeakingUntil() > 0 || chat.isSending;
+      const busy = chat.isSending;
       const current = state.current;
       if (busy) {
         // Waiting on her is not silence: the window stays open until she is done.
@@ -267,8 +261,6 @@ export function useFamiliarVoiceWake({
       setManual(false);
       return;
     }
-    // She stops talking to listen.
-    if (familiarSpeakingUntil()) stopFamiliarVoice();
     current.hearingUntil = Date.now() + COMMAND_WAIT_MS;
     setHearing(true);
     if (Speech.isActive()) void Speech.reset();
