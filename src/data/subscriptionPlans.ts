@@ -32,8 +32,7 @@ export type FeatureIcon =
   | 'history'
   | 'calendarDays'
   | 'insight'
-  | 'routine'
-  | 'gem';
+  | 'routine';
 
 export type SubscriptionFeature = {
   id: string;
@@ -95,9 +94,7 @@ export const SUBSCRIPTION_FEATURES: readonly SubscriptionFeature[] = [
   },
   { id: 'routines', icon: 'routine', free: null, pro: 'Routines with Auto Reminders & Tasks' },
   { id: 'familiar', icon: 'sparkle', free: null, pro: 'Familiar AI Assistance' },
-  { id: 'summaries', icon: 'insight', free: null, pro: 'Advanced Summaries & Insights' },
-  // Not built yet on either side; shown as forward-looking, as the web does.
-  { id: 'benefits', icon: 'gem', free: null, pro: 'Premium Ksetral Benefits' },
+  { id: 'summaries', icon: 'insight', free: null, pro: 'Summaries & Insights' },
 ];
 
 /** What both plans share reads first, so a plan's extras land together at the end. */
